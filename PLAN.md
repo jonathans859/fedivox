@@ -1,0 +1,122 @@
+# Plan / Roadmap
+
+This file holds the roadmap, the decisions and the background. Only the current
+milestone has GitHub Issues (https://github.com/jonathans859/fedivox/issues); the
+next milestone's issues are created when it starts.
+
+Status: **M0 done except the App Store Connect record. Next: M1.**
+
+## Decisions made
+
+| Topic | Decision |
+|---|---|
+| Name | **Fedivox** (decided 2026-12-15). Bundle ID `com.jonathan859.fedivox`, private repo `jonathans859/fedivox`, MIT |
+| Code | Our own Swift code, an independent project. Other clients are a reference for behaviour only: nothing copied, so no credits are owed (decided 2026-12-15) |
+| Fedra name | Never used anywhere. Its author asked for this (2026-11-25) |
+| Build | Windows only + GitHub Actions macOS runners, testing on device via TestFlight |
+| Platforms | iPhone + iPad, iOS 18+ |
+| First version | A tiny read-only app (sign in, read the home timeline) |
+| Core features | Post templates, sound cues and keyboard/quick-action keys, **and** iOS-native patterns (rotor, custom actions, haptics) |
+| Push | Wanted. User hosts the relay container (M8) |
+| Language | English only |
+| Templates | Jinja-style syntax (`{{ var }}`, `{% if %}`), our own variable set and default templates |
+| Module names | Describe the code (`MastodonAPI`, `ClientModel`), never the app's name |
+| Tasks | GitHub Issues for the current milestone only |
+| Indentation | Tabs |
+
+### Lessons from the first attempt (fedra-ios, deleted 2026-12-15)
+
+- Pick the name, and ask the authors of the project you're inspired by, before the
+  repo, bundle ID or module names exist.
+- Look at the code before planning around it. A Rust-core fork was planned into 12
+  issues and dropped the same day once upstream turned out to be one binary with the
+  core tangled into the wx UI.
+- Don't write issues for milestones that are months away. They go stale or get closed
+  unused.
+
+## Behaviour references (internal)
+
+Other accessible clients are worth studying for *what* a feature should do. We read
+them, then write our own code, wording, templates and sounds. Nothing is copied.
+
+- Fedra for Windows (github.com/trypsynth/fedra): its user manual for the feature
+  list and shortcuts, and its source for which Mastodon endpoints and settings a
+  full client needs.
+- Mastodon's own API docs (docs.joinmastodon.org) are the authority for the API.
+
+## Milestones
+
+### M0 – Repository skeleton
+- [x] README + LICENSE (MIT)
+- [x] `.gitignore`, `.gitattributes`, `.editorconfig`
+- [x] `Core` Swift package skeleton (`MastodonAPI`, `ClientModel`), `swift test` green on Windows
+- [x] `project.yml` (XcodeGen) with a placeholder SwiftUI app, bundle ID
+- [x] CI: Linux `swift test` + macOS unsigned simulator build
+- [ ] App Store Connect app record + TestFlight via apple-ci (needs you: create the app in App Store Connect)
+
+### M1 – Swift Mastodon client (MastodonAPI)
+- [ ] `HTTPTransport` protocol + URLSession implementation (FoundationNetworking on Linux/Windows) + fake transport for tests
+- [ ] Codable models: Status, Account, Notification, MediaAttachment, Poll, Mention, Tag, CustomEmoji, Instance
+- [ ] Endpoints for M3: verify credentials, home timeline, single status, context; `max_id`/`min_id` pagination via the `Link` header
+- [ ] OAuth calls: register app, build authorize URL, exchange code for token (the UI part comes in M3)
+- [ ] Typed errors (offline, unauthorised, rate limit, server error) with messages written for speech
+- [ ] JSON fixtures from a real instance, tests on Linux + Windows
+
+### M2 – Text and templates (ClientModel)
+- [ ] HTML to plain text for VoiceOver (paragraphs, line breaks, links, mentions, hashtags), Own small parser or SwiftSoup? Decide before starting
+- [ ] Template engine: Jinja-style subset (`{{ var }}`, `{% if %}…{% endif %}`). Falls back to `author: content` on a syntax error
+- [ ] Template variables (author, username, content, relative_time, visibility, counts, media, poll, booster, quote_*, ...) built from a Status
+- [ ] Write our default templates (post, boost, quote, favourite), tuned for VoiceOver
+- [ ] Settings enums: timestamp format, CW display, emoji in names, sort order
+
+### M3 – Read-only MVP (first TestFlight build)
+- [ ] Sign-in: instance field → OAuth via `ASWebAuthenticationSession` → token in Keychain
+- [ ] Home timeline: a list where each post is one VoiceOver element, label from the default post template
+- [ ] Load more at the end, pull to refresh, keep the reading position
+- [ ] Post detail: full text, links, media descriptions, content warning
+- [ ] Error and empty states that make sense when spoken
+- [ ] VoiceOver walkthrough on device, Accessibility Inspector audit in CI
+
+### M4 – Reading in full
+- [ ] Multiple accounts + account switcher
+- [ ] Timelines: notifications, mentions, local, federated, bookmarks, favourites, user, hashtag, list
+- [ ] Threads (context), profiles, boosts/favourites lists
+- [ ] Rotor: switch timelines, jump to links/mentions in a post
+
+### M5 – Interacting
+- [ ] Compose / reply / quote, visibility, CW, language
+- [ ] Boost, favourite, bookmark, follow/mute/block as custom actions
+- [ ] Media upload with alt text (required prompt, as an option)
+- [ ] Mention/hashtag suggestions in the composer, VoiceOver-friendly
+
+### M6 – Templates, sounds and keyboard
+- [ ] Template editor (post/boost/quote/favourite) with preview, read by VoiceOver
+- [ ] Our own sound pack, each cue toggleable, mixing with VoiceOver via the audio session
+- [ ] Hardware keyboard shortcuts + quick-action keys, customisable
+- [ ] Haptics as an alternative to sounds
+
+### M7 – Live updates
+- [ ] Streaming while the app is in the foreground. New posts must not steal focus
+- [ ] Background App Refresh for unread counts
+
+### M8 – Push notifications (relay)  ⚠ original research
+- [ ] Choose the relay (see the notes), deploy it, configure the APNs key
+- [ ] Notification Service Extension: decrypt Web Push on the device, keys in the shared Keychain
+- [ ] Actionable notifications (reply, favourite)
+- [ ] Afterwards: create the skill `mastodon-push-relay`
+
+### M9 – Feature parity extras
+- [ ] Lists, filters (server + local), search, polls, scheduled posts, profile editing, follow management, message requests, user aliases
+
+### M10 – App Store
+- [ ] Final icon, privacy manifest, App Privacy, screenshots, review notes (test account on an instance)
+
+
+## Notes: how push works
+Mastodon can't talk to APNs. It only speaks **Web Push**:
+1. The app asks the instance for a push subscription (`POST /api/v1/push/subscription`) and passes the relay's URL plus a public key and auth secret generated on the device.
+2. On every event the instance sends an **encrypted** Web Push message to that URL.
+3. The relay passes the still-encrypted message to APNs, using your APNs key (.p8) from the Apple Developer account.
+4. On the iPhone a Notification Service Extension decrypts it with the private key from the Keychain and shows the notification.
+
+So the relay is small and **stateless** (no database, no user data, and it can't read posts). In practice it's one Docker container behind HTTPS (for example Caddy/Traefik with a domain). Mastodon's own iOS app uses a relay like this; it's open source (to verify in M8: `mastodon/webpush-apn-relay`, Go). Running costs: a small VPS or an existing server, a domain, and the APNs key.
