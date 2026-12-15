@@ -53,6 +53,10 @@ public final class AccountStore {
 	public private(set) var currentID: String?
 	/// Set when saved accounts couldn't be read, as a sentence.
 	public private(set) var loadProblem: String?
+	/// Accounts whose server rejected the login (revoked, expired, or the
+	/// account is gone). They need a new sign-in. Not saved: the next
+	/// launch finds out again with its first request.
+	public private(set) var rejectedIDs: Set<String> = []
 
 	@ObservationIgnored private var apps: [String: RegisteredApp] = [:]
 	@ObservationIgnored private let secrets: any SecretStore
@@ -102,7 +106,19 @@ public final class AccountStore {
 		}
 		currentID = account.id
 		loadProblem = nil
+		rejectedIDs.remove(account.id)
 		try save()
+	}
+
+	/// Marks the account using this token as needing a new sign-in.
+	public func loginRejected(accessToken: String) {
+		guard let account = accounts.first(where: { $0.accessToken == accessToken }) else { return }
+		rejectedIDs.insert(account.id)
+	}
+
+	/// "Your login for alice@example.social is no longer valid. Sign in again."
+	public func rejectionMessage(for account: SignedInAccount) -> String {
+		"Your login for \(account.handle) is no longer valid. It may have been revoked or expired. Sign in again."
 	}
 
 	public func switchTo(_ id: String) throws {
@@ -114,6 +130,7 @@ public final class AccountStore {
 	/// Forgets the account on this device. The token is revoked separately.
 	public func remove(_ id: String) throws {
 		accounts.removeAll { $0.id == id }
+		rejectedIDs.remove(id)
 		if currentID == id {
 			currentID = accounts.first?.id
 		}

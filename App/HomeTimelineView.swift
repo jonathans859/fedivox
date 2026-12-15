@@ -57,6 +57,12 @@ struct HomeTimelineView: View {
 				}
 			}
 			.task { await timeline.loadIfNeeded() }
+			.onChange(of: services.isOnline) { _, online in
+				// Back online after the first load failed: try again by itself.
+				if online, case .failed = timeline.phase {
+					Task { await timeline.loadIfNeeded() }
+				}
+			}
 			.routes($route, client: client)
 			.onChange(of: timeline.announcement) { _, announcement in
 				// Newer posts go above the reading position, out of sight, and

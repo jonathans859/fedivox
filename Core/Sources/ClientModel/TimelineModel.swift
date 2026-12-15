@@ -38,7 +38,7 @@ public final class TimelineModel {
 	/// When the timeline was last brought up to date.
 	public private(set) var lastUpdated: Date?
 
-	public static let emptyMessage = "No posts yet. Posts from people you follow show up here."
+	public static let emptyMessage = "Posts from people you follow show up here."
 	/// More missing posts than this many pages, and a refresh starts over from
 	/// the newest page instead of filling the gap page by page.
 	static let maxNewerPages = 10

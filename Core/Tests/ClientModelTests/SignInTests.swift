@@ -69,6 +69,21 @@ final class MemorySecretStore: SecretStore, @unchecked Sendable {
 		SignedInAccount(server: server, accountID: id, username: "user\(id)", displayName: "User \(id)", app: app, accessToken: token)
 	}
 
+	@Test func aRejectedLoginNeedsANewSignIn() throws {
+		let store = AccountStore(secrets: MemorySecretStore())
+		let first = account("1", token: "one")
+		try store.add(first)
+		try store.add(account("2", token: "two"))
+		store.loginRejected(accessToken: "one")
+		store.loginRejected(accessToken: "unknown")
+		#expect(store.rejectedIDs == [first.id])
+		#expect(store.rejectionMessage(for: first).hasPrefix("Your login for user1@"))
+		var renewed = first
+		renewed.accessToken = "new"
+		try store.add(renewed)
+		#expect(store.rejectedIDs.isEmpty)
+	}
+
 	@Test func accountsAndAppsSurviveARestart() throws {
 		let secrets = MemorySecretStore()
 		let store = AccountStore(secrets: secrets)

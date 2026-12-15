@@ -211,6 +211,8 @@ public final class PostDetailModel {
 	/// Replies to it and to those replies, in thread order.
 	public private(set) var descendants: [Status] = []
 	public private(set) var threadPhase: ThreadPhase
+	/// True when the server says the post no longer exists.
+	public private(set) var isDeleted = false
 	/// When the labels were last worked out, for "4 minutes ago".
 	public private(set) var now: Date
 
@@ -269,7 +271,16 @@ public final class PostDetailModel {
 	/// shown: the post itself is already on screen.
 	public func refresh() async {
 		async let original = try? loadOriginal?()
-		var fresh = (try? await loadStatus(status.displayed.id)) ?? status.displayed
+		var fresh = status.displayed
+		do {
+			fresh = try await loadStatus(status.displayed.id)
+		} catch MastodonError.notFound {
+			isDeleted = true
+			_ = await original
+			return
+		} catch {
+			// Offline or similar: what's on screen stays.
+		}
 		if let original = await original {
 			fresh.repliesCount = original.repliesCount
 			fresh.reblogsCount = original.reblogsCount

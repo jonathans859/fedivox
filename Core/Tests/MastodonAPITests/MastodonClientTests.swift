@@ -318,3 +318,34 @@ private func timelineJSON() throws -> String {
 		#expect(paths == ["/api/v1/statuses/9/reblogged_by", "/api/v1/statuses/9/favourited_by"])
 	}
 }
+
+private final class Rejections: @unchecked Sendable {
+	private let lock = NSLock()
+	private(set) var tokens: [String] = []
+	func add(_ token: String) { lock.withLock { tokens.append(token) } }
+}
+
+@Suite struct LoginWatchingTransportTests {
+	private let server = URL(string: "https://home.example")!
+
+	@Test func reportsARejectedLoginOnce() async throws {
+		let fake = FakeTransport()
+		await fake.respond(to: .get, "/api/v1/timelines/home", json: #"{"error":"The access token was revoked"}"#, status: 401)
+		let rejections = Rejections()
+		let transport = LoginWatchingTransport(fake) { rejections.add($0) }
+		let client = MastodonClient(instance: server, accessToken: "secret", transport: transport)
+		await #expect(throws: MastodonError.unauthorized) {
+			_ = try await client.homeTimeline()
+		}
+		#expect(rejections.tokens == ["secret"])
+	}
+
+	@Test func ignoresRequestsWithoutALogin() async throws {
+		let fake = FakeTransport()
+		await fake.respond(to: .get, "/api/v1/timelines/home", json: "{}", status: 401)
+		let rejections = Rejections()
+		let transport = LoginWatchingTransport(fake) { rejections.add($0) }
+		_ = try? await MastodonClient(instance: server, transport: transport).homeTimeline()
+		#expect(rejections.tokens.isEmpty)
+	}
+}

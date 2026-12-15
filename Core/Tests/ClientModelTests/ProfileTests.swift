@@ -154,6 +154,11 @@ private func account() throws -> Account {
 		#expect(model.label(for: alice, settings: .default) == "Alice, user1@other.example")
 	}
 
+	@Test func anEmptyListSaysWhy() {
+		#expect(AccountListModel.emptyMessage(.boosts, count: 0) == "No one has boosted this post yet.")
+		#expect(AccountListModel.emptyMessage(.favourites, count: 3) == "Your server can't see who favourited this post.")
+	}
+
 	@Test func labelsANameWithItsHandle() throws {
 		let model = AccountListModel(first: { AccountListModel.FirstPage(page: Page(items: []), server: nil) }, page: { _ in Page(items: []) })
 		#expect(model.label(for: try account(), settings: .default) == "Alice, user1")

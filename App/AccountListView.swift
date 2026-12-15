@@ -41,7 +41,7 @@ struct AccountListView: View {
 			}
 		case .loaded:
 			if model.accounts.isEmpty {
-				ContentUnavailableView("Nobody yet", systemImage: "person.2")
+				ContentUnavailableView("Nobody here", systemImage: "person.2", description: Text(model.emptyMessage))
 			} else {
 				list
 			}

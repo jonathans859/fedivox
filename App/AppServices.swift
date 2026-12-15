@@ -2,6 +2,7 @@ import ClientModel
 import CryptoKit
 import Foundation
 import MastodonAPI
+import Network
 import Observation
 
 /// Everything app-wide, built once by `MainApp`. The only place that creates
@@ -15,14 +16,21 @@ final class AppServices {
 	@ObservationIgnored let userAgent: String
 	/// "Fedivox 0.1.0 (21)", for testers to tell builds apart.
 	@ObservationIgnored let versionDescription: String
+	/// Whether there's a network path, so failed screens can retry when the
+	/// connection comes back.
+	private(set) var isOnline = true
+	@ObservationIgnored private let pathMonitor = NWPathMonitor()
 
 	init() {
 		let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
 		let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
 		let userAgent = "\(AppInfo.displayName)/\(version) (iOS)"
 		self.versionDescription = "\(AppInfo.displayName) \(version) (\(build))"
-		let transport = URLSessionTransport()
 		let accounts = AccountStore(secrets: KeychainStore(service: Bundle.main.bundleIdentifier ?? "com.jonathan859.fedivox"))
+		// A rejected login anywhere sends that account to sign in again.
+		let transport = LoginWatchingTransport(URLSessionTransport()) { token in
+			Task { @MainActor in accounts.loginRejected(accessToken: token) }
+		}
 		self.userAgent = userAgent
 		self.transport = transport
 		self.accounts = accounts
@@ -32,6 +40,15 @@ final class AppServices {
 			userAgent: userAgent,
 			sha256: { Data(SHA256.hash(data: $0)) }
 		)
+		pathMonitor.pathUpdateHandler = { [weak self] path in
+			let online = path.status == .satisfied
+			Task { @MainActor in
+				if self?.isOnline != online {
+					self?.isOnline = online
+				}
+			}
+		}
+		pathMonitor.start(queue: DispatchQueue(label: "Network path"))
 	}
 
 	func signOut(_ account: SignedInAccount) async throws {

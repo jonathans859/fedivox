@@ -175,6 +175,21 @@ private final class ContextCalls: @unchecked Sendable {
 		#expect(model.status.favouritesCount == 30)
 	}
 
+	@Test func aDeletedPostSaysSo() async throws {
+		let post = try status("status")
+		let model = PostDetailModel(status: post, loadContext: { _ in StatusContext(ancestors: [], descendants: []) }, loadStatus: { _ in throw MastodonError.notFound })
+		await model.refresh()
+		#expect(model.isDeleted)
+		#expect(model.status == post)
+	}
+
+	@Test func beingOfflineKeepsThePost() async throws {
+		let post = try status("status")
+		let model = PostDetailModel(status: post, loadContext: { _ in StatusContext(ancestors: [], descendants: []) }, loadStatus: { _ in throw MastodonError.offline })
+		await model.refresh()
+		#expect(!model.isDeleted)
+	}
+
 	@Test func aPostOutsideAnyThreadLoadsNothing() async throws {
 		var post = try status("status")
 		post.inReplyToID = nil

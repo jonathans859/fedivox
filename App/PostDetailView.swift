@@ -51,6 +51,10 @@ struct PostDetailView: View {
 
 	private func post(_ detail: PostDetail) -> some View {
 		VStack(alignment: .leading, spacing: 12) {
+			if model.isDeleted {
+				Label("This post has been deleted.", systemImage: "trash")
+					.font(.subheadline.weight(.semibold))
+			}
 			if let booster = detail.booster, let account = detail.boosterAccount {
 				Button {
 					route = .profile(.local(account))

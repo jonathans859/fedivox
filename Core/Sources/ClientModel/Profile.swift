@@ -207,6 +207,9 @@ public final class AccountListModel {
 	private let first: @Sendable () async throws -> FirstPage
 	private let page: @Sendable (PageCursor<Account>) async throws -> Page<Account>
 
+	/// What an empty list says, as a sentence.
+	public let emptyMessage: String
+
 	/// Which other server the list came from, if not yours: its accounts'
 	/// ids only mean something there.
 	private var listServer: String?
@@ -224,10 +227,12 @@ public final class AccountListModel {
 
 	public init(
 		first: @escaping @Sendable () async throws -> FirstPage,
-		page: @escaping @Sendable (PageCursor<Account>) async throws -> Page<Account>
+		page: @escaping @Sendable (PageCursor<Account>) async throws -> Page<Account>,
+		emptyMessage: String = "Nobody here yet."
 	) {
 		self.first = first
 		self.page = page
+		self.emptyMessage = emptyMessage
 	}
 
 	/// How to open someone's profile from this list.
@@ -267,8 +272,19 @@ public final class AccountListModel {
 					return try await remote.page(cursor)
 				}
 				return try await client.page(cursor)
-			}
+			},
+			emptyMessage: emptyMessage(reaction, count: reaction == .boosts ? status.displayed.reblogsCount : status.displayed.favouritesCount)
 		)
+	}
+
+	/// "No one has boosted this post yet.", or, when the count says someone
+	/// has, that the server can't say who.
+	static func emptyMessage(_ reaction: Reaction, count: Int) -> String {
+		let verb = reaction == .boosts ? "boosted" : "favourited"
+		if count > 0 {
+			return "Your server can't see who \(verb) this post."
+		}
+		return "No one has \(verb) this post yet."
 	}
 
 	public func loadIfNeeded() async {
