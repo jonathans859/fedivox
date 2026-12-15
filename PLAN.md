@@ -4,7 +4,7 @@ This file holds the roadmap, the decisions and the background. Only the current
 milestone has GitHub Issues (https://github.com/jonathans859/fedivox/issues); the
 next milestone's issues are created when it starts.
 
-Status: **M2 done (2026-12-15). M0's App Store Connect record waits until M3. Next: M3.**
+Status: **M2 done, TestFlight running (2026-12-15). Working on M3.**
 
 ## Decisions made
 
@@ -52,7 +52,7 @@ them, then write our own code, wording, templates and sounds. Nothing is copied.
 - [x] `Core` Swift package skeleton (`MastodonAPI`, `ClientModel`), `swift test` green on Windows
 - [x] `project.yml` (XcodeGen) with a placeholder SwiftUI app, bundle ID
 - [x] CI: Linux `swift test` + macOS unsigned simulator build
-- [ ] App Store Connect app record + TestFlight via apple-ci (needs you: create the app in App Store Connect)
+- [x] App Store Connect app record (6847541159) + TestFlight via apple-ci. Internal group "Core" (Jonathan, Leon Schnur) gets every push to main
 
 ### M1 – Swift Mastodon client (MastodonAPI)
 - [x] `HTTPTransport` protocol + URLSession implementation (FoundationNetworking on Linux/Windows) + fake transport for tests
