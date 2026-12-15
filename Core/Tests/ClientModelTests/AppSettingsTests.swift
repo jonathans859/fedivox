@@ -25,4 +25,11 @@ import Testing
 		defaults.set("sideways", forKey: AppSettings.Keys.postActivation)
 		#expect(AppSettings(defaults: defaults).postActivation == .thread)
 	}
+
+	@Test func linksAreActionsUntilTurnedOff() throws {
+		let defaults = try freshDefaults()
+		#expect(AppSettings(defaults: defaults).linksAsActions)
+		AppSettings(defaults: defaults).linksAsActions = false
+		#expect(!AppSettings(defaults: defaults).linksAsActions)
+	}
 }

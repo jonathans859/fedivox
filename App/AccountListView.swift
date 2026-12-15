@@ -87,7 +87,7 @@ struct AccountListView: View {
 }
 
 /// A person in a list: picture, name and handle.
-private struct PersonRow: View {
+struct PersonRow: View {
 	let account: Account
 	let name: String
 	let handle: String

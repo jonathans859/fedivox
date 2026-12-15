@@ -29,8 +29,36 @@ public struct FeaturedTag: Codable, Hashable, Sendable, Identifiable {
 }
 
 /// What `GET /api/v2/search` finds. Only accounts are read for now.
-public struct SearchResults: Codable, Hashable, Sendable {
+public struct SearchResults: Decodable, Sendable {
 	public var accounts: [Account]
+	public var statuses: [Status]
+	public var hashtags: [Tag]
+
+	public init(accounts: [Account] = [], statuses: [Status] = [], hashtags: [Tag] = []) {
+		self.accounts = accounts
+		self.statuses = statuses
+		self.hashtags = hashtags
+	}
+
+	private enum CodingKeys: String, CodingKey {
+		case accounts, statuses, hashtags
+	}
+
+	/// One odd entry is left out rather than failing the whole search, and
+	/// a missing kind is an empty list.
+	public init(from decoder: any Decoder) throws {
+		let container = try decoder.container(keyedBy: CodingKeys.self)
+		accounts = try container.decodeIfPresent(LossyArray<Account>.self, forKey: .accounts)?.elements ?? []
+		statuses = try container.decodeIfPresent(LossyArray<Status>.self, forKey: .statuses)?.elements ?? []
+		hashtags = try container.decodeIfPresent(LossyArray<Tag>.self, forKey: .hashtags)?.elements ?? []
+	}
+}
+
+/// What to search for.
+public enum SearchKind: String, Sendable, Hashable {
+	case accounts
+	case hashtags
+	case statuses
 }
 
 /// Where a post from another server lives on its own server, for reading

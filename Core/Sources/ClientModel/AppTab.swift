@@ -8,6 +8,7 @@ public struct AppTab: Codable, Hashable, Sendable, Identifiable {
 	public enum Kind: Codable, Hashable, Sendable {
 		case home
 		case notifications
+		case search
 		/// The list of every other timeline, where tabs are added.
 		case timelines
 		case mentions
@@ -33,6 +34,7 @@ public struct AppTab: Codable, Hashable, Sendable, Identifiable {
 		switch kind {
 		case .home: "home"
 		case .notifications: "notifications"
+		case .search: "search"
 		case .timelines: "timelines"
 		case .mentions: "mentions"
 		case .bookmarks: "bookmarks"
@@ -53,12 +55,13 @@ public struct AppTab: Codable, Hashable, Sendable, Identifiable {
 		case .federated: .federated
 		case .list(let id): .list(id)
 		case .hashtag(let name): .hashtag(name)
-		case .home, .notifications, .timelines, .mentions: nil
+		case .home, .notifications, .search, .timelines, .mentions: nil
 		}
 	}
 
 	public static let home = AppTab(.home, title: "Home")
 	public static let notifications = AppTab(.notifications, title: "Notifications")
+	public static let search = AppTab(.search, title: "Search")
 	public static let timelines = AppTab(.timelines, title: "Timelines")
 	public static let mentions = AppTab(.mentions, title: "Mentions")
 	public static let bookmarks = AppTab(.bookmarks, title: "Bookmarks")

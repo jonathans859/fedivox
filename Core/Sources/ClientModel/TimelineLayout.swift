@@ -21,21 +21,26 @@ public final class TimelineLayout {
 		var tabs: [String]
 	}
 
-	public static let fixed: [AppTab] = [.home, .notifications, .mentions, .bookmarks, .favourites, .local, .federated]
-	static let defaultTabs: Set<String> = [AppTab.home.id, AppTab.notifications.id]
+	public static let fixed: [AppTab] = [.home, .notifications, .search, .mentions, .bookmarks, .favourites, .local, .federated]
+	static let defaultTabs: Set<String> = [AppTab.home.id, AppTab.notifications.id, AppTab.search.id]
 
 	public init(accountID: String, defaults: UserDefaults = .standard) {
 		self.defaults = defaults
 		key = "timelineLayout.\(accountID)"
 		let stored = defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(Stored.self, from: $0) }
 		var timelines = stored?.timelines ?? Self.fixed
-		// Fixed timelines added in a later version go at the end.
+		var tabIDs = stored.map { Set($0.tabs) } ?? Self.defaultTabs
+		// Fixed timelines added in a later version go at the end, with a tab
+		// if new layouts give them one.
 		for tab in Self.fixed where !timelines.contains(where: { $0.id == tab.id }) {
 			timelines.append(tab)
+			if Self.defaultTabs.contains(tab.id) {
+				tabIDs.insert(tab.id)
+			}
 		}
 		var seen: Set<String> = []
 		self.timelines = timelines.filter { $0.kind != .timelines && seen.insert($0.id).inserted }
-		tabIDs = stored.map { Set($0.tabs) } ?? Self.defaultTabs
+		self.tabIDs = tabIDs
 	}
 
 	/// The tab bar: the timelines that have a tab, in order, then Timelines.

@@ -71,7 +71,7 @@ private struct MainTabs: View {
 	var body: some View {
 		TabView(selection: $selection) {
 			ForEach(layout.tabBar) { tab in
-				Tab(tab.title, systemImage: tab.systemImage, value: tab.id) {
+				Tab(tab.title, systemImage: tab.systemImage, value: tab.id, role: tab.kind == .search ? .search : nil) {
 					NavigationStack {
 						TabRoot(tab: tab, account: account, services: services, unread: unread, directory: directory)
 					}
@@ -125,6 +125,9 @@ private struct TabRoot: View {
 			NotificationsView(account: account, services: services, unread: unread)
 		case .timelines:
 			TimelinesView(account: account, services: services, directory: directory)
+		case .search:
+			SearchView(client: account.client(transport: services.transport, userAgent: services.userAgent))
+				.accountToolbar(account, services: services)
 		default:
 			TimelineScreen(tab: tab, client: account.client(transport: services.transport, userAgent: services.userAgent))
 				.accountToolbar(account, services: services)
@@ -150,6 +153,7 @@ extension AppTab {
 		switch kind {
 		case .home: "house"
 		case .notifications: "bell"
+		case .search: "magnifyingglass"
 		case .timelines: "list.bullet"
 		case .mentions: "at"
 		case .bookmarks: "bookmark"

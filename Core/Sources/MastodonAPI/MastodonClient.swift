@@ -145,6 +145,20 @@ public struct MastodonClient: Sendable {
 		return results.accounts
 	}
 
+	/// Searches people, hashtags and posts, or one of them. With `resolve`,
+	/// a full handle or a post's address is fetched from its server when
+	/// yours doesn't know it yet. `offset` pages a single kind.
+	public func search(_ query: String, kind: SearchKind? = nil, resolve: Bool = true, limit: Int = 20, offset: Int = 0) async throws -> SearchResults {
+		var items = [
+			URLQueryItem(name: "q", value: query),
+			URLQueryItem(name: "resolve", value: resolve ? "true" : "false"),
+			URLQueryItem(name: "limit", value: String(limit)),
+		]
+		if let kind { items.append(URLQueryItem(name: "type", value: kind.rawValue)) }
+		if offset > 0 { items.append(URLQueryItem(name: "offset", value: String(offset))) }
+		return try await get("/api/v2/search", query: items)
+	}
+
 	/// The hashtags someone features on their profile.
 	public func featuredTags(accountID: String) async throws -> [FeaturedTag] {
 		try await get("/api/v1/accounts/\(Self.pathComponent(accountID))/featured_tags")

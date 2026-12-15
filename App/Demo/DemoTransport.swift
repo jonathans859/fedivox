@@ -75,7 +75,7 @@ struct DemoTransport: HTTPTransport {
 		case ["api", "v1", "accounts", "lookup"]:
 			return Self.json("live-verify-credentials")
 		case ["api", "v2", "search"]:
-			return Self.json(text: "{\"accounts\":[\(Self.text("live-verify-credentials"))],\"statuses\":[],\"hashtags\":[]}")
+			return Self.json(text: "{\"accounts\":[\(Self.text("live-verify-credentials"))],\"statuses\":[],\"hashtags\":[{\"name\":\"accessibility\",\"url\":\"https://home.example/tags/accessibility\"}]}")
 		case let path where path.count == 5 && path.starts(with: ["api", "v1", "accounts"]) && path[4] == "statuses":
 			return Self.json("live-home")
 		case ["api", "v1", "accounts", "relationships"]:

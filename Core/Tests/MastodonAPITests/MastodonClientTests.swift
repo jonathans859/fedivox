@@ -362,6 +362,23 @@ private func timelineJSON() throws -> String {
 		#expect(String(decoding: requests[2].body ?? Data(), as: UTF8.self) == "")
 	}
 
+	@Test func searchesOneKindFromAnOffset() async throws {
+		let transport = FakeTransport()
+		let post = try TestFixtures.text("live-status", extension: "json")
+		await transport.respond(to: .get, "/api/v2/search", json: #"{"accounts":[],"statuses":[\#(post),{"id":"broken"}],"hashtags":[{"name":"swift","url":"https://home.example/tags/swift"}]}"#)
+		let results = try await MastodonClient(instance: server, transport: transport).search("swift", kind: .statuses, offset: 20)
+		#expect(results.statuses.count == 1)
+		#expect(results.hashtags.map(\.name) == ["swift"])
+		let queries = await transport.requests.map { $0.url.query ?? "" }
+		#expect(queries == ["q=swift&resolve=true&limit=20&type=statuses&offset=20"])
+	}
+
+	@Test func aSearchWithoutSomeKindsIsEmptyThere() throws {
+		let results = try MastodonJSON.decoder().decode(SearchResults.self, from: Data(#"{"accounts":[]}"#.utf8))
+		#expect(results.statuses.isEmpty)
+		#expect(results.hashtags.isEmpty)
+	}
+
 	@Test func readsFollowersAndFollowing() async throws {
 		let transport = FakeTransport()
 		await transport.respond(to: .get, "/api/v1/accounts/7/followers", json: "[]")

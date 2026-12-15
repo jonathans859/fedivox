@@ -55,8 +55,12 @@ struct StatusRow: View {
 					Button("Copy link") { copy(url) }
 					Button("Open in browser") { openURL(url) }
 				}
-				ForEach(links.reversed(), id: \.title) { link in
-					Button("Open \(link.title)") { open(link) }
+				if settings?.linksAsActions ?? true {
+					ForEach(links.reversed(), id: \.title) { link in
+						Button("Open \(link.title)") { open(link) }
+					}
+				} else if !links.isEmpty {
+					Button("Open links") { showingLinks = true }
 				}
 				Button(people.count == 1 ? "View profile" : "View profiles") { viewProfile() }
 				if let other = otherView {

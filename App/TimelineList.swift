@@ -274,6 +274,8 @@ struct TimelineScreen: View {
 			NotificationsScreen(source: .notifications(client), title: tab.title, client: client)
 		case .mentions:
 			NotificationsScreen(source: .mentions(client), title: tab.title, client: client)
+		case .search:
+			SearchView(client: client)
 		case .timelines:
 			EmptyView()
 		default:
