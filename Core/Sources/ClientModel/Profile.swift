@@ -108,6 +108,8 @@ public final class ProfileModel {
 	public private(set) var posts: TimelineModel?
 	/// Which posts are listed. Changing it reloads them.
 	public private(set) var filter = PostFilter()
+	/// The account's id on your server, once your server's copy arrived.
+	public private(set) var freshAccountID: String?
 	/// Why their posts can't be shown, as a sentence.
 	public private(set) var postsProblem: String?
 
@@ -185,6 +187,7 @@ public final class ProfileModel {
 			return
 		}
 		account = fresh
+		freshAccountID = fresh.id
 		phase = .loaded
 		let timeline = posts ?? TimelineModel(source: services.posts(fresh.id, filter))
 		posts = timeline

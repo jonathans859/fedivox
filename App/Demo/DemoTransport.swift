@@ -78,6 +78,10 @@ struct DemoTransport: HTTPTransport {
 			return Self.json(text: "{\"accounts\":[\(Self.text("live-verify-credentials"))],\"statuses\":[],\"hashtags\":[]}")
 		case let path where path.count == 5 && path.starts(with: ["api", "v1", "accounts"]) && path[4] == "statuses":
 			return Self.json("live-home")
+		case ["api", "v1", "accounts", "relationships"]:
+			return Self.json(text: #"[{"id":"1","following":true,"showing_reblogs":true,"notifying":false,"followed_by":true,"blocking":false,"muting":false,"requested":false}]"#)
+		case let path where path.count == 5 && path.starts(with: ["api", "v1", "accounts"]) && ["follow", "unfollow", "mute", "unmute", "block", "unblock"].contains(path[4]):
+			return Self.json(text: #"{"id":"1","following":true,"showing_reblogs":true,"notifying":false,"followed_by":true,"blocking":false,"muting":false,"requested":false}"#)
 		case let path where path.count == 5 && path.starts(with: ["api", "v1", "accounts"]) && (path[4] == "followers" || path[4] == "following"):
 			return Self.json(text: "[\(Self.text("live-verify-credentials"))]")
 		case let path where path.count == 5 && path.starts(with: ["api", "v1", "accounts"]) && path[4] == "featured_tags":

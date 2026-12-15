@@ -171,6 +171,28 @@ public struct MastodonClient: Sendable {
 		return try await page(url(for: "/api/v1/accounts/\(Self.pathComponent(id))/statuses", query: query))
 	}
 
+	/// How the signed-in account and another one are connected. Nil when
+	/// the server says nothing about it.
+	public func relationship(accountID: String) async throws -> Relationship? {
+		let found: [Relationship] = try await get("/api/v1/accounts/relationships", query: [URLQueryItem(name: "id[]", value: accountID)])
+		return found.first { $0.id == accountID } ?? found.first
+	}
+
+	/// Follows an account, or changes how: with `reblogs` their boosts show
+	/// in your home timeline, with `notify` you get a notification when they
+	/// post. Left out, each stays as it is (on for a new follow's boosts).
+	public func follow(accountID: String, reblogs: Bool? = nil, notify: Bool? = nil) async throws -> Relationship {
+		var fields: [(String, String)] = []
+		if let reblogs { fields.append(("reblogs", reblogs ? "true" : "false")) }
+		if let notify { fields.append(("notify", notify ? "true" : "false")) }
+		return try await postForm("/api/v1/accounts/\(Self.pathComponent(accountID))/follow", fields: fields)
+	}
+
+	/// Unfollows, mutes, blocks, or undoes it. Mutes include notifications.
+	public func perform(_ action: AccountAction, accountID: String) async throws -> Relationship {
+		try await postForm("/api/v1/accounts/\(Self.pathComponent(accountID))/\(action.rawValue)", fields: [])
+	}
+
 	/// Changes the signed-in account's profile. Answers with the account as
 	/// it is now, `source` included.
 	public func updateProfile(_ update: ProfileUpdate) async throws -> Account {

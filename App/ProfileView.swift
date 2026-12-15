@@ -10,6 +10,9 @@ struct ProfileView: View {
 	/// The screen opened from here: a post, another profile.
 	@State private var route: Route?
 	@State private var editing = false
+	/// How you and they are connected; nil on your own profile.
+	@State private var relationship: RelationshipModel?
+	@State private var confirmingBlock = false
 	private let client: MastodonClient
 	@Environment(\.signedInAccountID) private var signedInAccountID
 
@@ -25,6 +28,7 @@ struct ProfileView: View {
 			.navigationTitle("Profile")
 			.navigationBarTitleDisplayMode(.inline)
 			.task { await model.load() }
+			.task(id: model.freshAccountID) { await loadRelationship() }
 			.routes($route, client: client)
 	}
 
@@ -56,6 +60,9 @@ struct ProfileView: View {
 				banner(detail)
 				VStack(alignment: .leading, spacing: 12) {
 					names(detail)
+					if let relationship {
+						RelationshipControls(model: relationship, confirmingBlock: $confirmingBlock)
+					}
 					ForEach(detail.notes, id: \.self) { note in
 						Label(note, systemImage: "info.circle")
 							.font(.subheadline)
@@ -132,6 +139,16 @@ struct ProfileView: View {
 		.accessibilityElement(children: .combine)
 		.accessibilityAddTraits(.isHeader)
 		.accessibilityIdentifier("profileName")
+	}
+
+	private func loadRelationship() async {
+		guard let id = model.freshAccountID, id != signedInAccountID, let account = model.account else {
+			relationship = nil
+			return
+		}
+		let loaded = RelationshipModel(account: account, settings: .default, client: client)
+		await loaded.load()
+		relationship = loaded
 	}
 
 	/// Each field is one row: a value that's a link opens it.
@@ -313,6 +330,70 @@ struct ProfileView: View {
 			ProgressView("Loading posts…")
 				.frame(maxWidth: .infinity)
 				.padding()
+		}
+	}
+}
+
+/// How you and they are connected, then Follow (or Unfollow, Withdraw
+/// follow request, Unblock) and a menu with the rest: boosts and new-post
+/// notifications as switches, mute and block.
+private struct RelationshipControls: View {
+	let model: RelationshipModel
+	@Binding var confirmingBlock: Bool
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: 8) {
+			if let status = model.status {
+				Text(status)
+					.font(.subheadline)
+			}
+			if let primary = model.primary {
+				HStack(spacing: 8) {
+					Button(model.title(primary)) { run(primary) }
+						.buttonStyle(.borderedProminent)
+						.disabled(model.isWorking)
+					Menu {
+						menuItems
+					} label: {
+						Label("More actions", systemImage: "ellipsis")
+							.labelStyle(.iconOnly)
+							.frame(minWidth: 28, minHeight: 28)
+					}
+					.buttonStyle(.bordered)
+					.disabled(model.isWorking)
+				}
+			}
+		}
+		.confirmationDialog("Block \(model.name)?", isPresented: $confirmingBlock, titleVisibility: .visible) {
+			Button("Block", role: .destructive) { run(.block) }
+		}
+	}
+
+	@ViewBuilder
+	private var menuItems: some View {
+		ForEach(model.more, id: \.self) { command in
+			switch command {
+			case .showBoosts, .hideBoosts:
+				// On while boosts show; switching runs the other command.
+				Toggle("Show boosts", isOn: Binding(get: { command == .hideBoosts }, set: { _ in run(command) }))
+			case .notify, .stopNotifying:
+				Toggle("Notify me of new posts", isOn: Binding(get: { command == .stopNotifying }, set: { _ in run(command) }))
+			case .block:
+				Button("Block", role: .destructive) { confirmingBlock = true }
+			default:
+				Button(model.title(command)) { run(command) }
+			}
+		}
+	}
+
+	private func run(_ command: RelationshipModel.Command) {
+		Task {
+			let outcome = await model.run(command)
+			guard !outcome.message.isEmpty else { return }
+			if outcome.succeeded {
+				Haptics.confirmed()
+			}
+			AccessibilityNotification.Announcement(outcome.message).post()
 		}
 	}
 }

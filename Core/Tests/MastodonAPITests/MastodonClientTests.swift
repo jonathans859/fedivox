@@ -340,6 +340,28 @@ private func timelineJSON() throws -> String {
 		#expect(update.formFields.suffix(2).map(\.1) == ["", ""])
 	}
 
+	@Test func followsMutesAndBlocks() async throws {
+		let transport = FakeTransport()
+		let answer = #"{"id":"7","following":true,"showing_reblogs":false,"notifying":true,"followed_by":false,"blocking":false,"muting":false}"#
+		for path in ["follow", "unfollow", "mute", "block"] {
+			await transport.respond(to: .post, "/api/v1/accounts/7/\(path)", json: answer)
+		}
+		await transport.respond(to: .get, "/api/v1/accounts/relationships", json: "[\(answer)]")
+		let client = MastodonClient(instance: server, transport: transport)
+		let found = try await client.relationship(accountID: "7")
+		#expect(found?.showingReblogs == false)
+		#expect(found?.notifying == true)
+		_ = try await client.follow(accountID: "7", reblogs: false)
+		_ = try await client.follow(accountID: "7")
+		_ = try await client.perform(.mute, accountID: "7")
+		_ = try await client.perform(.block, accountID: "7")
+		let requests = await transport.requests
+		#expect(requests[0].url.query == "id%5B%5D=7" || requests[0].url.query == "id[]=7")
+		#expect(requests.dropFirst().map(\.url.path) == ["/api/v1/accounts/7/follow", "/api/v1/accounts/7/follow", "/api/v1/accounts/7/mute", "/api/v1/accounts/7/block"])
+		#expect(String(decoding: requests[1].body ?? Data(), as: UTF8.self) == "reblogs=false")
+		#expect(String(decoding: requests[2].body ?? Data(), as: UTF8.self) == "")
+	}
+
 	@Test func readsFollowersAndFollowing() async throws {
 		let transport = FakeTransport()
 		await transport.respond(to: .get, "/api/v1/accounts/7/followers", json: "[]")
