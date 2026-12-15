@@ -46,15 +46,17 @@ struct StatusRow: View {
 			// Named actions are the only VoiceOver path. They're listed in
 			// reverse order of declaration, so this reads: Reply, Boost,
 			// Favourite, Bookmark, View details or View thread (whichever
-			// activating doesn't do; neither in a thread), View profile, Open
-			// links, Open in browser, Copy link.
+			// activating doesn't do; neither in a thread), View profile, then
+			// each link, mention and hashtag in the text ("Open @alice",
+			// "Open #swift", "Open example.com/page"), Open in browser, Copy
+			// link.
 			.accessibilityActions {
 				if let url = postURL {
 					Button("Copy link") { copy(url) }
 					Button("Open in browser") { openURL(url) }
 				}
-				if !links.isEmpty {
-					Button("Open links") { showingLinks = true }
+				ForEach(links.reversed(), id: \.title) { link in
+					Button("Open \(link.title)") { open(link) }
 				}
 				Button(people.count == 1 ? "View profile" : "View profiles") { viewProfile() }
 				if let other = otherView {
@@ -100,9 +102,7 @@ struct StatusRow: View {
 			}
 			.confirmationDialog("Links", isPresented: $showingLinks) {
 				ForEach(links.indices, id: \.self) { index in
-					if let url = links[index].url {
-						Button(links[index].title) { openURL(url) }
-					}
+					Button(links[index].title) { open(links[index]) }
 				}
 			}
 			.confirmationDialog("Whose profile?", isPresented: $choosingProfile) {
@@ -306,9 +306,23 @@ struct StatusRow: View {
 		return shown.url ?? URL(string: shown.uri)
 	}
 
+	/// The links, mentions and hashtags in the text, each once, in order.
 	private var links: [PostText.Link] {
 		let shown = status.displayed
-		return PostText(html: shown.content, mentions: shown.mentions).links.filter { $0.url != nil }
+		var seen: Set<String> = []
+		return PostText(html: shown.content, mentions: shown.mentions).links.filter {
+			$0.url != nil && seen.insert($0.title.lowercased()).inserted
+		}
+	}
+
+	/// A mention opens the profile and a hashtag its timeline, in the app;
+	/// anything else in the browser.
+	private func open(_ link: PostText.Link) {
+		if let route = link.route(mentions: status.displayed.mentions) {
+			navigate(route)
+		} else if let url = link.url {
+			openURL(url)
+		}
 	}
 
 	/// Favourites, boosts or bookmarks. Once the server confirms: a tap, and

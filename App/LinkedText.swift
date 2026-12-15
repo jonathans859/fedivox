@@ -4,7 +4,8 @@ import SwiftUI
 
 /// Text with its links, mentions and hashtags clickable where they stand.
 /// VoiceOver lists them in the Links rotor while on the text. Mentions open
-/// the profile in the app; everything else opens in the browser for now.
+/// the profile and hashtags their timeline in the app; other links open in
+/// the browser.
 struct LinkedText: View {
 	let text: PostText
 	/// The post's mentions, to open a mention's profile directly.
@@ -15,8 +16,8 @@ struct LinkedText: View {
 		Text(attributed)
 			.fixedSize(horizontal: false, vertical: true)
 			.environment(\.openURL, OpenURLAction { url in
-				if let target = profile(for: url) {
-					navigate(.profile(target))
+				if let link = text.links.first(where: { $0.url == url }), let route = link.route(mentions: mentions) {
+					navigate(route)
 					return .handled
 				}
 				return .systemAction
@@ -32,10 +33,26 @@ struct LinkedText: View {
 		return result
 	}
 
+}
+
+extension PostText.Link {
+	/// Where the link goes in the app: a mention's profile, a hashtag's
+	/// timeline. Nil for a web link, which opens in the browser.
+	func route(mentions: [Mention]) -> Route? {
+		switch kind {
+		case .hashtag(let name):
+			return .timeline(.hashtag(name))
+		case .mention:
+			return profile(mentions: mentions).map { .profile($0) }
+		case .web:
+			return nil
+		}
+	}
+
 	/// A mention's profile: from the post's mention list, or from a profile
 	/// address like https://example.social/@alice.
-	private func profile(for url: URL) -> ProfileTarget? {
-		guard let link = text.links.first(where: { $0.url == url }), case .mention = link.kind else { return nil }
+	private func profile(mentions: [Mention]) -> ProfileTarget? {
+		guard let url else { return nil }
 		if let mention = mentions.first(where: { $0.url == url }) {
 			return .mention(mention)
 		}
