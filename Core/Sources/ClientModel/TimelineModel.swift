@@ -27,9 +27,11 @@ public final class TimelineModel {
 	/// A short sentence for VoiceOver after a refresh ("3 new posts above.",
 	/// or why it failed). The app announces it once, then clears it.
 	public private(set) var announcement: String?
-	/// The post to put the reader on after loading: the saved reading
-	/// position. The app moves there once, then clears it.
-	public private(set) var positionToRestore: String?
+	/// True after opening at the saved reading position, until the unread
+	/// posts above it are loaded. The app calls `loadUnreadAbove()` once the
+	/// list is on screen and VoiceOver has settled on the first row, which is
+	/// the saved post.
+	public private(set) var hasUnreadAbovePending = false
 	/// The clock the labels are read against, moved on at each load so
 	/// "4 minutes ago" stays roughly right without rebuilding rows constantly.
 	public private(set) var now: Date
@@ -70,10 +72,6 @@ public final class TimelineModel {
 		announcement = nil
 	}
 
-	public func clearPositionToRestore() {
-		positionToRestore = nil
-	}
-
 	/// True when the timeline hasn't been updated for `interval` seconds, for
 	/// refreshing when the app comes back.
 	public func isStale(after interval: TimeInterval) -> Bool {
@@ -88,16 +86,17 @@ public final class TimelineModel {
 
 	// MARK: Loading
 
-	/// The first load: at the saved reading position when there is one, with
-	/// the unread posts above it, otherwise the newest posts. Does nothing
-	/// once something is loaded.
+	/// The first load: the saved reading position as the first row with the
+	/// older posts below it (the unread posts above come with
+	/// `loadUnreadAbove()`), or the newest posts when there's no position.
+	/// Does nothing once something is loaded.
 	public func loadIfNeeded() async {
 		guard phase == .initial || isFailed else { return }
 		phase = .loading
 		do {
 			if let position = await savedPosition(), try await load(at: position) {
-				positionToRestore = position
 				lastSavedPosition = position
+				hasUnreadAbovePending = true
 			} else {
 				try await replaceWithNewest()
 			}
@@ -137,6 +136,27 @@ public final class TimelineModel {
 			if !quiet {
 				announcement = Self.message(for: error, loading: "new posts")
 			}
+			return 0
+		}
+	}
+
+	/// Adds the unread posts above the saved position after opening there.
+	/// Like a refresh, but a long gap stays open at the top for the next
+	/// refresh instead of losing the place. Returns how many were added.
+	@discardableResult
+	public func loadUnreadAbove() async -> Int {
+		guard hasUnreadAbovePending, phase == .loaded else { return 0 }
+		hasUnreadAbovePending = false
+		do {
+			let added = try await addNewer(startingOverWhenFarBehind: false)
+			now = clock()
+			lastUpdated = now
+			if added > 0 {
+				announcement = "\(SpokenText.count(added, "new post")) above."
+			}
+			return added
+		} catch {
+			// The next refresh tries again; the saved post is still in place.
 			return 0
 		}
 	}
@@ -212,8 +232,8 @@ public final class TimelineModel {
 		return try? await readPosition()
 	}
 
-	/// The saved post, the posts older than it below, and the unread posts
-	/// above. False when the post is gone, so the caller starts at the newest.
+	/// The saved post and the posts older than it below. False when the post
+	/// is gone, so the caller starts at the newest.
 	private func load(at id: String) async throws -> Bool {
 		async let marked = source.status(id)
 		async let below = source.load(.olderThan(id))
@@ -230,12 +250,9 @@ public final class TimelineModel {
 		older = page.next
 		newer = nil
 		olderProblem = nil
-		phase = .loaded
-		// Unread posts above. A very long gap stays open at the top; the next
-		// refresh carries on from there instead of losing the place.
-		_ = try await addNewer(startingOverWhenFarBehind: false)
 		now = clock()
 		lastUpdated = now
+		phase = .loaded
 		return true
 	}
 

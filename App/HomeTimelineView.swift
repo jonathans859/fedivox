@@ -14,8 +14,8 @@ struct HomeTimelineView: View {
 	@State private var visibleIDs: Set<String> = []
 	/// The post to return to once the refresh spinner has gone.
 	@State private var anchorAfterRefresh: String?
-	/// True while moving to the saved position, when what's on screen isn't
-	/// what the person has read.
+	/// True while opening at the saved position, when what VoiceOver or the
+	/// screen shows isn't what the person chose to read.
 	@State private var isRepositioning = false
 	@AccessibilityFocusState private var focusedPost: String?
 	@Environment(\.scenePhase) private var scenePhase
@@ -122,17 +122,22 @@ struct HomeTimelineView: View {
 				move(to: anchor, proxy)
 				anchorAfterRefresh = nil
 			}
-			.task(id: timeline.positionToRestore) {
-				// Opening at the saved reading position: the newest posts show
-				// for a moment first, and must not count as read.
-				guard let position = timeline.positionToRestore else { return }
+			// Runs once when the list appears. Not keyed on the flag: clearing
+			// it would cancel this task and the request it's waiting for.
+			.task {
+				// Opened at the saved reading position, which is the first row,
+				// so VoiceOver's first focus lands on it by itself. Once that has
+				// settled, put the unread posts above it, keeping it in place.
+				// What VoiceOver focuses meanwhile isn't the reader's choice and
+				// must not move the saved position.
+				guard timeline.hasUnreadAbovePending, let position = timeline.statuses.first?.id else { return }
 				isRepositioning = true
-				try? await Task.sleep(for: .milliseconds(100))
-				move(to: position, proxy)
-				try? await Task.sleep(for: .milliseconds(200))
-				focusedPost = position
-				timeline.clearPositionToRestore()
-				isRepositioning = false
+				defer { isRepositioning = false }
+				try? await Task.sleep(for: .seconds(1))
+				if await timeline.loadUnreadAbove() > 0 {
+					move(to: position, proxy)
+				}
+				try? await Task.sleep(for: .seconds(1))
 			}
 			// Where the reader is: the post VoiceOver is on, or without
 			// VoiceOver the newest post on screen.

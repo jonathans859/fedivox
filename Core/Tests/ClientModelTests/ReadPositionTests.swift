@@ -83,12 +83,28 @@ private func page(_ ids: [Int], older: Int? = nil) -> Page<Status> {
 		server.marker = .success("10")
 		let timeline = model(server)
 		await timeline.loadIfNeeded()
+		// The saved post comes first, so VoiceOver's first focus lands on it.
 		#expect(timeline.phase == .loaded)
-		#expect(timeline.statuses.map(\.id) == ["12", "11", "10", "9", "8"])
-		#expect(timeline.positionToRestore == "10")
+		#expect(timeline.statuses.map(\.id) == ["10", "9", "8"])
+		#expect(timeline.hasUnreadAbovePending)
 		#expect(timeline.hasOlder)
-		timeline.clearPositionToRestore()
-		#expect(timeline.positionToRestore == nil)
+		#expect(!server.requests.contains("newer than 10"))
+
+		#expect(await timeline.loadUnreadAbove() == 2)
+		#expect(timeline.statuses.map(\.id) == ["12", "11", "10", "9", "8"])
+		#expect(timeline.announcement == "2 new posts above.")
+		#expect(!timeline.hasUnreadAbovePending)
+		#expect(await timeline.loadUnreadAbove() == 0)
+	}
+
+	@Test func nothingUnreadAboveSaysNothing() async {
+		let server = PositionServer()
+		server.marker = .success("12")
+		let timeline = model(server)
+		await timeline.loadIfNeeded()
+		#expect(await timeline.loadUnreadAbove() == 0)
+		#expect(timeline.announcement == nil)
+		#expect(timeline.statuses.first?.id == "12")
 	}
 
 	@Test func withoutASavedPositionItStartsAtTheNewest() async {
@@ -96,7 +112,7 @@ private func page(_ ids: [Int], older: Int? = nil) -> Page<Status> {
 		let timeline = model(server)
 		await timeline.loadIfNeeded()
 		#expect(timeline.statuses.map(\.id) == ["100", "99"])
-		#expect(timeline.positionToRestore == nil)
+		#expect(!timeline.hasUnreadAbovePending)
 	}
 
 	@Test func aDeletedPostStartsAtTheNewest() async {
@@ -106,7 +122,7 @@ private func page(_ ids: [Int], older: Int? = nil) -> Page<Status> {
 		let timeline = model(server)
 		await timeline.loadIfNeeded()
 		#expect(timeline.statuses.map(\.id) == ["100", "99"])
-		#expect(timeline.positionToRestore == nil)
+		#expect(!timeline.hasUnreadAbovePending)
 	}
 
 	@Test func anUnreadableMarkerStartsAtTheNewest() async {
@@ -155,6 +171,7 @@ private func page(_ ids: [Int], older: Int? = nil) -> Page<Status> {
 		server.marker = .success("10")
 		let timeline = model(server)
 		await timeline.loadIfNeeded()
+		await timeline.loadUnreadAbove()
 		timeline.reached("12")
 		timeline.reached("10")
 		try await Task.sleep(for: .milliseconds(150))
