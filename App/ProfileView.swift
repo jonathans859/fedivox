@@ -109,13 +109,14 @@ struct ProfileView: View {
 		VStack(alignment: .leading, spacing: 2) {
 			Text(detail.name)
 				.font(.title2.weight(.bold))
-				.accessibilityAddTraits(.isHeader)
-				.accessibilityIdentifier("profileName")
 			Text("@" + detail.handle)
 				.font(.subheadline)
 				.foregroundStyle(Color.subtle)
-				.accessibilityLabel("Handle: \(detail.handle)")
 		}
+		// One heading with both: "Alice, @alice@example.social".
+		.accessibilityElement(children: .combine)
+		.accessibilityAddTraits(.isHeader)
+		.accessibilityIdentifier("profileName")
 	}
 
 	/// Each field is one row: a value that's a link opens it.
