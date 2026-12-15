@@ -307,6 +307,25 @@ private func timelineJSON() throws -> String {
 		#expect(queries == ["limit=40&max_id=100&exclude_replies=true"])
 	}
 
+	@Test func filtersAnAccountsPosts() async throws {
+		let transport = FakeTransport()
+		await transport.respond(to: .get, "/api/v1/accounts/7/statuses", json: "[]")
+		_ = try await MastodonClient(instance: server, transport: transport).accountStatuses(id: "7", excludeReplies: false, excludeReblogs: true, onlyMedia: true)
+		let queries = await transport.requests.map { $0.url.query ?? "" }
+		#expect(queries == ["exclude_reblogs=true&only_media=true"])
+	}
+
+	@Test func readsFollowersAndFollowing() async throws {
+		let transport = FakeTransport()
+		await transport.respond(to: .get, "/api/v1/accounts/7/followers", json: "[]")
+		await transport.respond(to: .get, "/api/v1/accounts/7/following", json: "[]")
+		let client = MastodonClient(instance: server, transport: transport)
+		_ = try await client.followers(accountID: "7", limit: 80)
+		_ = try await client.following(accountID: "7")
+		let paths = await transport.requests.map(\.url.path)
+		#expect(paths == ["/api/v1/accounts/7/followers", "/api/v1/accounts/7/following"])
+	}
+
 	@Test func readsWhoBoostedAndFavourited() async throws {
 		let transport = FakeTransport()
 		await transport.respond(to: .get, "/api/v1/statuses/9/reblogged_by", json: "[]")

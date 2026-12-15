@@ -103,9 +103,11 @@ public final class ProfileModel {
 	public private(set) var account: Account?
 	public private(set) var phase: Phase
 	public private(set) var featuredTags: [FeaturedTag] = []
-	/// Their posts and boosts, without replies, once the account's id on
-	/// your server is known.
+	/// Their posts, as `filter` picks them, once the account's id on your
+	/// server is known.
 	public private(set) var posts: TimelineModel?
+	/// Which posts are listed. Changing it reloads them.
+	public private(set) var filter = PostFilter()
 	/// Why their posts can't be shown, as a sentence.
 	public private(set) var postsProblem: String?
 
@@ -117,13 +119,13 @@ public final class ProfileModel {
 		/// Finds an account by its full handle and returns your server's copy.
 		public var resolve: @Sendable (String) async throws -> Account
 		public var featuredTags: @Sendable (String) async throws -> [FeaturedTag]
-		public var posts: @Sendable (String) -> TimelineSource
+		public var posts: @Sendable (String, PostFilter) -> TimelineSource
 
 		public init(
 			account: @escaping @Sendable (String) async throws -> Account,
 			resolve: @escaping @Sendable (String) async throws -> Account,
 			featuredTags: @escaping @Sendable (String) async throws -> [FeaturedTag],
-			posts: @escaping @Sendable (String) -> TimelineSource
+			posts: @escaping @Sendable (String, PostFilter) -> TimelineSource
 		) {
 			self.account = account
 			self.resolve = resolve
@@ -145,7 +147,7 @@ public final class ProfileModel {
 					return match
 				},
 				featuredTags: { try await client.featuredTags(accountID: $0) },
-				posts: { .account(client, id: $0) }
+				posts: { .account(client, id: $0, filter: $1) }
 			)
 		}
 	}
@@ -184,11 +186,21 @@ public final class ProfileModel {
 		}
 		account = fresh
 		phase = .loaded
-		let timeline = posts ?? TimelineModel(source: services.posts(fresh.id))
+		let timeline = posts ?? TimelineModel(source: services.posts(fresh.id, filter))
 		posts = timeline
 		async let tags = try? services.featuredTags(fresh.id)
 		await timeline.loadIfNeeded()
 		featuredTags = await tags ?? []
+	}
+
+	/// Lists other posts: the list starts over with the newest that match.
+	public func setFilter(_ filter: PostFilter) async {
+		guard filter != self.filter else { return }
+		self.filter = filter
+		guard let id = account?.id, posts != nil else { return }
+		let timeline = TimelineModel(source: services.posts(id, filter))
+		posts = timeline
+		await timeline.loadIfNeeded()
 	}
 }
 
@@ -275,6 +287,57 @@ public final class AccountListModel {
 			},
 			emptyMessage: emptyMessage(reaction, count: reaction == .boosts ? status.displayed.reblogsCount : status.displayed.favouritesCount)
 		)
+	}
+
+	/// Who follows an account, or whom it follows. Someone on another server
+	/// is read from there, which knows everyone; yours only knows those it
+	/// saw. When that server refuses or sends nothing, yours answers.
+	public static func follows(_ list: FollowList, of account: Account, client: MastodonClient) -> AccountListModel {
+		@Sendable func read(_ client: MastodonClient, _ id: String) async throws -> Page<Account> {
+			switch list {
+			case .followers: try await client.followers(accountID: id, limit: 80)
+			case .following: try await client.following(accountID: id, limit: 80)
+			}
+		}
+		let localID = account.id
+		let remote: MastodonClient? = {
+			guard account.acct.contains("@"), let host = account.url?.host, let server = URL(string: "https://\(host)") else { return nil }
+			return client.anonymous(at: server)
+		}()
+		let username = account.username
+		let count = list == .followers ? account.followersCount : account.followingCount
+		return AccountListModel(
+			first: {
+				if let remote, let there = try? await remote.lookupAccount(acct: username),
+					let page = try? await read(remote, there.id), !page.items.isEmpty {
+					return FirstPage(page: page, server: remote.instance.host)
+				}
+				return FirstPage(page: try await read(client, localID), server: nil)
+			},
+			page: { cursor in
+				if let remote, cursor.url.host == remote.instance.host {
+					return try await remote.page(cursor)
+				}
+				return try await client.page(cursor)
+			},
+			emptyMessage: emptyMessage(list, count: count)
+		)
+	}
+
+	public enum FollowList: Sendable, Hashable {
+		case followers, following
+	}
+
+	/// "No one follows this account yet.", or, when the count says otherwise,
+	/// that the list is hidden.
+	static func emptyMessage(_ list: FollowList, count: Int) -> String {
+		if count > 0 {
+			return "This list is hidden, or your server can't see it."
+		}
+		switch list {
+		case .followers: return "No one follows this account yet."
+		case .following: return "This account doesn't follow anyone yet."
+		}
 	}
 
 	/// "No one has boosted this post yet.", or, when the count says someone

@@ -14,6 +14,10 @@ enum Route: Hashable {
 	case boostedBy(Status)
 	/// Who favourited the post.
 	case favouritedBy(Status)
+	/// Who follows the account.
+	case followers(Account)
+	/// Whom the account follows.
+	case following(Account)
 	/// A timeline from the Timelines tab that has no tab of its own.
 	case timeline(AppTab)
 }
@@ -35,6 +39,10 @@ struct RouteDestination: View {
 			AccountListView(title: "Boosted by", model: .reaction(.boosts, to: status, client: client), client: client)
 		case .favouritedBy(let status):
 			AccountListView(title: "Favourited by", model: .reaction(.favourites, to: status, client: client), client: client)
+		case .followers(let account):
+			AccountListView(title: "Followers", model: .follows(.followers, of: account, client: client), client: client)
+		case .following(let account):
+			AccountListView(title: "Following", model: .follows(.following, of: account, client: client), client: client)
 		case .timeline(let tab):
 			TimelineScreen(tab: tab, client: client)
 		}

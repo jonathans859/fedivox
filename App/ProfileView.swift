@@ -43,12 +43,12 @@ struct ProfileView: View {
 			}
 		case .loaded:
 			if let account = model.account {
-				profile(ProfileDetail(account: account, server: client.instance.host(), in: TextEnvironment()))
+				profile(ProfileDetail(account: account, server: client.instance.host(), in: TextEnvironment()), account: account)
 			}
 		}
 	}
 
-	private func profile(_ detail: ProfileDetail) -> some View {
+	private func profile(_ detail: ProfileDetail, account: Account) -> some View {
 		ScrollView {
 			LazyVStack(alignment: .leading, spacing: 0) {
 				banner(detail)
@@ -62,7 +62,7 @@ struct ProfileView: View {
 						LinkedText(text: paragraph) { route = $0 }
 					}
 					fields(detail.fields)
-					counts(detail)
+					counts(detail, account: account)
 					dates(detail)
 				}
 				.padding(.horizontal)
@@ -167,21 +167,43 @@ struct ProfileView: View {
 		}
 	}
 
-	private func counts(_ detail: ProfileDetail) -> some View {
+	/// Following and followers open who they are.
+	private func counts(_ detail: ProfileDetail, account: Account) -> some View {
 		HStack(spacing: 20) {
 			count(detail.posts, "Posts", "post", "posts")
-			count(detail.following, "Following", "following", "following")
-			count(detail.followers, "Followers", "follower", "followers")
+				.accessibilityElement(children: .ignore)
+				.accessibilityLabel(spokenCount(detail.posts, "post", "posts"))
+			Button {
+				route = .following(account)
+			} label: {
+				count(detail.following, "Following", "following", "following")
+			}
+			.buttonStyle(.plain)
+			.accessibilityElement(children: .ignore)
+			.accessibilityLabel(spokenCount(detail.following, "following", "following"))
+			.accessibilityAddTraits(.isButton)
+			Button {
+				route = .followers(account)
+			} label: {
+				count(detail.followers, "Followers", "follower", "followers")
+			}
+			.buttonStyle(.plain)
+			.accessibilityElement(children: .ignore)
+			.accessibilityLabel(spokenCount(detail.followers, "follower", "followers"))
+			.accessibilityAddTraits(.isButton)
 		}
 	}
 
 	private func count(_ value: Int, _ title: String, _ singular: String, _ plural: String) -> some View {
 		HStack(alignment: .firstTextBaseline, spacing: 4) {
-			Text(value.formatted()).font(.headline)
+			Text(value.formatted()).font(.headline).foregroundStyle(.primary)
 			Text(title).font(.subheadline).foregroundStyle(Color.subtle)
 		}
-		.accessibilityElement(children: .ignore)
-		.accessibilityLabel("\(value.formatted()) \(value == 1 ? singular : plural)")
+		.contentShape(Rectangle())
+	}
+
+	private func spokenCount(_ value: Int, _ singular: String, _ plural: String) -> String {
+		"\(value.formatted()) \(value == 1 ? singular : plural)"
 	}
 
 	private func dates(_ detail: ProfileDetail) -> some View {
@@ -223,6 +245,37 @@ struct ProfileView: View {
 		}
 	}
 
+	/// Which posts are listed, as chips to switch on and off. Each is a
+	/// toggle, so VoiceOver says whether it's on.
+	private var filters: some View {
+		ScrollView(.horizontal) {
+			HStack(spacing: 8) {
+				chip("Replies", isOn: model.filter.replies) { $0.replies.toggle() }
+				chip("Boosts", isOn: model.filter.boosts) { $0.boosts.toggle() }
+				chip("With media", isOn: model.filter.media == .with) { $0.media = $0.media == .with ? .any : .with }
+				chip("Without media", isOn: model.filter.media == .without) { $0.media = $0.media == .without ? .any : .without }
+			}
+			.padding(.horizontal)
+			.padding(.vertical, 8)
+		}
+		.scrollIndicators(.hidden)
+	}
+
+	private func chip(_ title: String, isOn: Bool, change: @escaping (inout PostFilter) -> Void) -> some View {
+		Toggle(title, isOn: Binding(
+			get: { isOn },
+			set: { _ in
+				var filter = model.filter
+				change(&filter)
+				Task { await model.setFilter(filter) }
+			}
+		))
+		.toggleStyle(.button)
+		.buttonStyle(.bordered)
+		.buttonBorderShape(.capsule)
+		.font(.subheadline.weight(.medium))
+	}
+
 	@ViewBuilder
 	private var postsSection: some View {
 		Divider()
@@ -230,6 +283,7 @@ struct ProfileView: View {
 			.padding(.horizontal)
 			.padding(.top, 16)
 			.padding(.bottom, 4)
+		filters
 		if let problem = model.postsProblem {
 			VStack(alignment: .leading, spacing: 8) {
 				Text(problem)
@@ -269,7 +323,7 @@ private struct PostsList: View {
 			.padding()
 		case .loaded:
 			if posts.statuses.isEmpty {
-				Text("No posts yet.")
+				Text(posts.emptyMessage)
 					.padding()
 			}
 			ForEach(posts.statuses, id: \.id) { status in

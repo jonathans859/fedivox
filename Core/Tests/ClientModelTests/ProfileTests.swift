@@ -63,7 +63,7 @@ private func account() throws -> Account {
 			account: account,
 			resolve: resolve,
 			featuredTags: { _ in [] },
-			posts: { _ in TimelineSource(load: { _ in Page(items: []) }, status: { _ in throw MastodonError.notFound }) }
+			posts: { _, _ in TimelineSource(load: { _ in Page(items: []) }, status: { _ in throw MastodonError.notFound }) }
 		)
 	}
 

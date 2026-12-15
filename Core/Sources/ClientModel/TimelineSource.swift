@@ -113,21 +113,6 @@ extension TimelineFeed where Item == Status {
 			saveReadPosition: marker.save
 		)
 	}
-
-	/// Someone's posts and boosts, as on their profile. No reading position.
-	public static func account(_ client: MastodonClient, id: String) -> TimelineSource {
-		TimelineSource(
-			load: { request in
-				switch request {
-				case .newest: try await client.accountStatuses(id: id, limit: 40)
-				case .olderThan(let older): try await client.accountStatuses(id: id, limit: 40, maxID: older)
-				case .newerThan(let newer): try await client.accountStatuses(id: id, limit: 40, minID: newer)
-				case .page(let cursor): try await client.page(cursor)
-				}
-			},
-			status: { try await client.status(id: $0) }
-		)
-	}
 }
 
 extension TimelineFeed where Item == Status {

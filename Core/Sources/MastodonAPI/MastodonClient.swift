@@ -152,12 +152,34 @@ public struct MastodonClient: Sendable {
 
 	/// A page of someone's posts and boosts, newest first, paged like the home
 	/// timeline. Without replies unless asked, as on their profile page.
-	public func accountStatuses(id: String, limit: Int? = nil, maxID: String? = nil, minID: String? = nil, excludeReplies: Bool = true) async throws -> Page<Status> {
+	/// `onlyMedia` keeps posts with pictures, video or audio.
+	public func accountStatuses(
+		id: String,
+		limit: Int? = nil,
+		maxID: String? = nil,
+		minID: String? = nil,
+		excludeReplies: Bool = true,
+		excludeReblogs: Bool = false,
+		onlyMedia: Bool = false
+	) async throws -> Page<Status> {
 		var query = limitQuery(limit)
 		if let maxID { query.append(URLQueryItem(name: "max_id", value: maxID)) }
 		if let minID { query.append(URLQueryItem(name: "min_id", value: minID)) }
 		if excludeReplies { query.append(URLQueryItem(name: "exclude_replies", value: "true")) }
+		if excludeReblogs { query.append(URLQueryItem(name: "exclude_reblogs", value: "true")) }
+		if onlyMedia { query.append(URLQueryItem(name: "only_media", value: "true")) }
 		return try await page(url(for: "/api/v1/accounts/\(Self.pathComponent(id))/statuses", query: query))
+	}
+
+	/// Who follows an account. Only the Link header pages this list: its ids
+	/// aren't account ids. Empty when the account hides it.
+	public func followers(accountID: String, limit: Int? = nil) async throws -> Page<Account> {
+		try await page(url(for: "/api/v1/accounts/\(Self.pathComponent(accountID))/followers", query: limitQuery(limit)))
+	}
+
+	/// Who an account follows, paged like `followers`.
+	public func following(accountID: String, limit: Int? = nil) async throws -> Page<Account> {
+		try await page(url(for: "/api/v1/accounts/\(Self.pathComponent(accountID))/following", query: limitQuery(limit)))
 	}
 
 	/// Who boosted a post. Only the Link header pages this list: its ids
