@@ -22,6 +22,7 @@ final class AppServices {
 	private(set) var isOnline = true
 	@ObservationIgnored private let pathMonitor = NWPathMonitor()
 	@ObservationIgnored private var interactionStores: [String: Interactions] = [:]
+	@ObservationIgnored private var layouts: [String: TimelineLayout] = [:]
 
 	init() {
 		let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
@@ -76,6 +77,16 @@ final class AppServices {
 		let store = Interactions(client: account.client(transport: transport, userAgent: userAgent))
 		interactionStores[account.id] = store
 		return store
+	}
+
+	/// The account's timelines in the person's order, and which have tabs.
+	func layout(for account: SignedInAccount) -> TimelineLayout {
+		if let layout = layouts[account.id] {
+			return layout
+		}
+		let layout = TimelineLayout(accountID: account.id)
+		layouts[account.id] = layout
+		return layout
 	}
 
 	func signOut(_ account: SignedInAccount) async throws {

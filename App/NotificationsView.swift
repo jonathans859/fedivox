@@ -57,19 +57,22 @@ struct NotificationList: View {
 	}
 }
 
-/// Mentions on their own, opened from the Timelines tab.
-struct MentionsScreen: View {
+/// Notifications or mentions with their own model, opened from the
+/// Timelines tab.
+struct NotificationsScreen: View {
+	let title: String
 	let client: MastodonClient
 	@State private var timeline: NotificationTimeline
 
-	init(client: MastodonClient) {
+	init(source: TimelineFeed<MastodonNotification>, title: String, client: MastodonClient) {
+		self.title = title
 		self.client = client
-		_timeline = State(initialValue: NotificationTimeline(source: .mentions(client)))
+		_timeline = State(initialValue: NotificationTimeline(source: source))
 	}
 
 	var body: some View {
 		NotificationList(timeline: timeline, client: client)
-			.navigationTitle("Mentions")
+			.navigationTitle(title)
 	}
 }
 

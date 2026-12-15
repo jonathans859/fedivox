@@ -115,6 +115,11 @@ public struct Tag: Codable, Hashable, Sendable {
 	/// Without the leading `#`.
 	public var name: String
 	@LenientURL public var url: URL?
+
+	public init(name: String, url: URL?) {
+		self.name = name
+		self.url = url
+	}
 }
 
 /// A `:shortcode:` the server replaces with an image.

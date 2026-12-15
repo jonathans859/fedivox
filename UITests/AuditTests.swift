@@ -49,7 +49,7 @@ final class AuditTests: XCTestCase {
 
 		app.tabBars.buttons["Timelines"].tap()
 		XCTAssertTrue(app.navigationBars["Timelines"].waitForExistence(timeout: 10), "The timelines tab opens")
-		XCTAssertTrue(app.staticTexts["Lists"].waitForExistence(timeout: 10), "Lists load")
+		XCTAssertTrue(app.buttons["Friends"].waitForExistence(timeout: 10), "Lists load")
 		try audit.run(on: app, screen: "Timelines")
 		app.buttons["Bookmarks"].tap()
 		XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "post").firstMatch.waitForExistence(timeout: 10), "Bookmarks show")

@@ -241,21 +241,44 @@ struct StatusTimelineView: View {
 	}
 }
 
-/// A timeline of posts opened from the Timelines tab or a hashtag, with its
-/// own model.
+/// A timeline of posts with its own model: a list, a hashtag, bookmarks.
 struct StatusTimelineScreen: View {
 	let title: String
 	let client: MastodonClient
 	@State private var timeline: TimelineModel
 
-	init(_ source: StatusTimeline, title: String, client: MastodonClient) {
+	init(_ source: TimelineSource, title: String, client: MastodonClient) {
 		self.title = title
 		self.client = client
-		_timeline = State(initialValue: TimelineModel(source: .statuses(source, client: client)))
+		_timeline = State(initialValue: TimelineModel(source: source))
 	}
 
 	var body: some View {
 		StatusTimelineView(timeline: timeline, client: client)
 			.navigationTitle(title)
+	}
+}
+
+/// Any timeline from the Timelines tab, as a tab of its own or opened from
+/// the list.
+struct TimelineScreen: View {
+	let tab: AppTab
+	let client: MastodonClient
+
+	var body: some View {
+		switch tab.kind {
+		case .home:
+			StatusTimelineScreen(.home(client), title: tab.title, client: client)
+		case .notifications:
+			NotificationsScreen(source: .notifications(client), title: tab.title, client: client)
+		case .mentions:
+			NotificationsScreen(source: .mentions(client), title: tab.title, client: client)
+		case .timelines:
+			EmptyView()
+		default:
+			if let timeline = tab.statusTimeline {
+				StatusTimelineScreen(.statuses(timeline, client: client), title: tab.title, client: client)
+			}
+		}
 	}
 }

@@ -45,37 +45,48 @@ struct RootView: View {
 	}
 }
 
-/// The signed-in app: the tabs chosen in Settings, each with its own
-/// navigation. The Notifications tab's badge is the unread count.
+/// The signed-in app: the timelines given tabs on the Timelines tab, in
+/// its order, then Timelines. Each tab has its own navigation. The
+/// Notifications tab's badge is the unread count.
 private struct MainTabs: View {
 	let account: SignedInAccount
 	let services: AppServices
 	@State private var unread: UnreadNotifications
+	@State private var directory: TimelineDirectory
 	@State private var selection: String
 	@Environment(\.scenePhase) private var scenePhase
 
 	init(account: SignedInAccount, services: AppServices) {
 		self.account = account
 		self.services = services
-		_unread = State(initialValue: UnreadNotifications(client: account.client(transport: services.transport, userAgent: services.userAgent)))
-		_selection = State(initialValue: services.settings.tabs.first?.id ?? AppTab.home.id)
+		let client = account.client(transport: services.transport, userAgent: services.userAgent)
+		_unread = State(initialValue: UnreadNotifications(client: client))
+		_directory = State(initialValue: TimelineDirectory(client: client))
+		_selection = State(initialValue: services.layout(for: account).tabBar.first?.id ?? AppTab.timelines.id)
 	}
+
+	private var layout: TimelineLayout { services.layout(for: account) }
 
 	var body: some View {
 		TabView(selection: $selection) {
-			ForEach(services.settings.tabs) { tab in
+			ForEach(layout.tabBar) { tab in
 				Tab(tab.title, systemImage: tab.systemImage, value: tab.id) {
 					NavigationStack {
-						TabRoot(tab: tab, account: account, services: services, unread: unread)
+						TabRoot(tab: tab, account: account, services: services, unread: unread, directory: directory)
 					}
 				}
 				.badge(tab.kind == .notifications ? unread.count ?? 0 : 0)
 			}
 		}
-		.task { await unread.refresh() }
+		.environment(\.selectTab, SelectTabAction { selection = $0 })
+		.task {
+			async let counted: Void = unread.refresh()
+			await loadDirectory()
+			await counted
+		}
 		.onChange(of: selection) { Task { await unread.refresh() } }
-		.onChange(of: services.settings.tabs) { _, tabs in
-			// The open tab was removed: go to the first.
+		.onChange(of: layout.tabBar) { _, tabs in
+			// The open tab was taken away: go to the first.
 			if !tabs.contains(where: { $0.id == selection }), let first = tabs.first {
 				selection = first.id
 			}
@@ -86,6 +97,15 @@ private struct MainTabs: View {
 			}
 		}
 	}
+
+	/// Lists and followed hashtags, brought into the layout once both
+	/// loaded (a failure mustn't remove their tabs).
+	private func loadDirectory() async {
+		await directory.load()
+		if directory.problem == nil {
+			layout.update(lists: directory.lists, hashtags: directory.hashtags)
+		}
+	}
 }
 
 /// The main screen of a tab.
@@ -94,6 +114,7 @@ private struct TabRoot: View {
 	let account: SignedInAccount
 	let services: AppServices
 	let unread: UnreadNotifications
+	let directory: TimelineDirectory
 
 	var body: some View {
 		switch tab.kind {
@@ -102,21 +123,25 @@ private struct TabRoot: View {
 		case .notifications:
 			NotificationsView(account: account, services: services, unread: unread)
 		case .timelines:
-			TimelinesView(account: account, services: services)
-		case .mentions:
-			MentionsScreen(client: client)
-				.accountToolbar(account, services: services)
+			TimelinesView(account: account, services: services, directory: directory)
 		default:
-			if let timeline = tab.statusTimeline {
-				StatusTimelineScreen(timeline, title: tab.title, client: client)
-					.accountToolbar(account, services: services)
-			}
+			TimelineScreen(tab: tab, client: account.client(transport: services.transport, userAgent: services.userAgent))
+				.accountToolbar(account, services: services)
 		}
 	}
+}
 
-	private var client: MastodonClient {
-		account.client(transport: services.transport, userAgent: services.userAgent)
+/// Switches to a tab, by its id.
+struct SelectTabAction: Sendable {
+	let run: @MainActor @Sendable (String) -> Void
+
+	@MainActor func callAsFunction(_ id: String) {
+		run(id)
 	}
+}
+
+extension EnvironmentValues {
+	@Entry var selectTab: SelectTabAction? = nil
 }
 
 extension AppTab {

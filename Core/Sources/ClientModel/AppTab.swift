@@ -1,8 +1,9 @@
 import Foundation
 import MastodonAPI
 
-/// A tab in the tab bar: Home, Notifications, Timelines, or any timeline the
-/// person gave a tab of its own.
+/// A timeline on the Timelines tab, which can also have a tab of its own:
+/// Home, Notifications, Mentions, a list, a hashtag. `timelines` is the
+/// Timelines tab itself, always the last tab.
 public struct AppTab: Codable, Hashable, Sendable, Identifiable {
 	public enum Kind: Codable, Hashable, Sendable {
 		case home
@@ -43,9 +44,6 @@ public struct AppTab: Codable, Hashable, Sendable, Identifiable {
 		}
 	}
 
-	/// The Timelines tab can't go: it's where tabs are added back.
-	public var isRemovable: Bool { kind != .timelines }
-
 	/// The posts it shows, for the timelines that are plain lists of posts.
 	public var statusTimeline: StatusTimeline? {
 		switch kind {
@@ -74,18 +72,5 @@ public struct AppTab: Codable, Hashable, Sendable, Identifiable {
 
 	public static func hashtag(_ name: String) -> AppTab {
 		AppTab(.hashtag(name), title: "#\(name)")
-	}
-
-	public static let defaults: [AppTab] = [.home, .notifications, .timelines]
-
-	/// A stored list made usable: no repeats, and the Timelines tab always
-	/// there (at the end if it went missing).
-	static func cleaned(_ tabs: [AppTab]) -> [AppTab] {
-		var seen: Set<String> = []
-		var result = tabs.filter { seen.insert($0.id).inserted }
-		if !result.contains(.timelines) {
-			result.append(.timelines)
-		}
-		return result
 	}
 }
