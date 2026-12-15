@@ -110,6 +110,7 @@ struct ProfileView: View {
 			Text(detail.name)
 				.font(.title2.weight(.bold))
 				.accessibilityAddTraits(.isHeader)
+				.accessibilityIdentifier("profileName")
 			Text("@" + detail.handle)
 				.font(.subheadline)
 				.foregroundStyle(.secondary)

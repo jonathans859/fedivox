@@ -16,7 +16,10 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Only pull requests cancel an older run. On main a newer push would cancel
+  # the previous build's What to Test step after its upload, leaving testers
+  # a build without notes.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   core-linux:

@@ -17,7 +17,7 @@ Status: **M2 done, TestFlight running (2026-12-15). Working on M3.**
 | Platforms | iPhone + iPad, iOS 18+ |
 | First version | A tiny read-only app (sign in, read the home timeline) |
 | Core features | Post templates, sound cues and keyboard/quick-action keys, **and** iOS-native patterns (rotor, custom actions, haptics) |
-| Push | Wanted. User hosts the relay container on one of their servers (M8). One relay for all their apps: the APNs key covers the whole team, and each app's registration names its bundle ID (decided 2026-12-15) |
+| Push | Wanted. User hosts the relay container on one of their servers (M8). One relay for all their apps: the APNs key covers the whole team, and each app's registration names its bundle ID (decided 2026-12-15). Host: `push.jonathan859.com`, set up by the user 2026-12-15. ntfy can't stand in: its iOS pushes reach the ntfy app (through ntfy.sh's own APNs key), never another app |
 | Language | English only |
 | Templates | Jinja-style syntax (`{{ var }}`, `{% if %}`), our own variable set and default templates |
 | Module names | Describe the code (`MastodonAPI`, `ClientModel`), never the app's name |

@@ -26,9 +26,23 @@ final class AppServices {
 		let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
 		let userAgent = "\(AppInfo.displayName)/\(version) (iOS)"
 		self.versionDescription = "\(AppInfo.displayName) \(version) (\(build))"
-		let accounts = AccountStore(secrets: KeychainStore(service: Bundle.main.bundleIdentifier ?? "com.jonathan859.fedivox"))
+		var network: any HTTPTransport = URLSessionTransport()
+		var secrets: any SecretStore = KeychainStore(service: Bundle.main.bundleIdentifier ?? "com.jonathan859.fedivox")
+		#if DEBUG
+		let demo = DemoMode.current
+		if demo != nil {
+			network = DemoTransport()
+			secrets = DemoSecretStore()
+		}
+		#endif
+		let accounts = AccountStore(secrets: secrets)
+		#if DEBUG
+		if demo == .signedIn {
+			try? accounts.add(DemoMode.account)
+		}
+		#endif
 		// A rejected login anywhere sends that account to sign in again.
-		let transport = LoginWatchingTransport(URLSessionTransport()) { token in
+		let transport = LoginWatchingTransport(network) { token in
 			Task { @MainActor in accounts.loginRejected(accessToken: token) }
 		}
 		self.userAgent = userAgent

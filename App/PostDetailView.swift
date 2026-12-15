@@ -121,6 +121,7 @@ struct PostDetailView: View {
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel(detail.author)
 		.accessibilityAddTraits([.isHeader, .isButton])
+		.accessibilityIdentifier("author")
 	}
 
 	/// The warning, and a button that shows or hides what it covers. The
@@ -246,6 +247,7 @@ struct PostDetailView: View {
 		HStack(spacing: 0) {
 			countItem(detail.replies, count: model.status.displayed.repliesCount, systemImage: "bubble.left", route: nil)
 			countItem(detail.boosts.text, count: detail.boosts.count, systemImage: "arrow.2.squarepath", route: .boostedBy(model.status))
+				.accessibilityIdentifier("boosts")
 			countItem(detail.favourites.text, count: detail.favourites.count, systemImage: "star", route: .favouritedBy(model.status))
 		}
 		.font(.subheadline)

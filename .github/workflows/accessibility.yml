@@ -1,0 +1,50 @@
+name: Accessibility audit
+
+# Opens every screen in the demo mode (sample data, no login) on a simulator
+# and runs Apple's accessibility audit: contrast, Dynamic Type, labels, hit
+# areas. Screenshots of each screen are uploaded too. It's 10-15 minutes on
+# 10x-billed macOS, so it runs on demand and once a week, not on every push.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 6 * * 1'
+
+jobs:
+  audit:
+    name: Audit (simulator)
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+      - name: Generate project
+        run: brew install xcodegen && xcodegen generate
+      - name: Pick an available simulator      # never hardcode a device name
+        id: sim
+        run: |
+          UDID=$(xcrun simctl list devices available -j \
+            | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k,v in sorted(d.items(), reverse=True) if "iOS" in k for x in v if x["name"].startswith("iPhone")))')
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+      - name: Run the audit
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/screenshots"
+          # TEST_RUNNER_-prefixed variables reach the UI test without the prefix.
+          TEST_RUNNER_SCREENSHOT_DIR="$RUNNER_TEMP/screenshots" \
+          xcodebuild test \
+            -project Fedivox.xcodeproj \
+            -scheme Fedivox \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            CODE_SIGNING_ALLOWED=NO | tee xcodebuild.log | xcbeautify
+      # xcbeautify drops what tests print; the audit helper prints each issue
+      # with its element.
+      - name: Audit issues
+        if: failure()
+        run: grep -E '^AUDIT' xcodebuild.log | sort -u || echo "No audit issues printed."
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/screenshots
+          if-no-files-found: ignore

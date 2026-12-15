@@ -1,0 +1,52 @@
+import XCTest
+
+/// Opens every screen in the demo mode (sample data, no server) and audits
+/// it: contrast, Dynamic Type, labels, hit areas.
+@MainActor
+final class AuditTests: XCTestCase {
+	override func setUp() {
+		continueAfterFailure = false
+	}
+
+	func testEveryScreen() throws {
+		let audit = AccessibilityAudit()
+		let app = XCUIApplication()
+		app.launchArguments = ["-demo"]
+		app.launch()
+
+		let post = app.descendants(matching: .any).matching(identifier: "post").firstMatch
+		XCTAssertTrue(post.waitForExistence(timeout: 10), "The timeline shows posts")
+		try audit.run(on: app, screen: "Timeline")
+
+		post.tap()
+		let author = app.descendants(matching: .any).matching(identifier: "author").firstMatch
+		XCTAssertTrue(author.waitForExistence(timeout: 10), "The post screen opens")
+		try audit.run(on: app, screen: "Post")
+
+		let boosts = app.descendants(matching: .any).matching(identifier: "boosts").firstMatch
+		if boosts.waitForExistence(timeout: 5), boosts.isHittable {
+			boosts.tap()
+			XCTAssertTrue(app.navigationBars["Boosted by"].waitForExistence(timeout: 10), "The boosts list opens")
+			try audit.run(on: app, screen: "Boosted by")
+			app.navigationBars.buttons.firstMatch.tap()
+		}
+
+		XCTAssertTrue(author.waitForExistence(timeout: 10))
+		author.tap()
+		let name = app.descendants(matching: .any).matching(identifier: "profileName").firstMatch
+		XCTAssertTrue(name.waitForExistence(timeout: 10), "The profile opens")
+		try audit.run(on: app, screen: "Profile")
+
+		audit.assertClean()
+	}
+
+	func testSignIn() throws {
+		let audit = AccessibilityAudit()
+		let app = XCUIApplication()
+		app.launchArguments = ["-demo-signed-out"]
+		app.launch()
+		XCTAssertTrue(app.textFields["Server"].waitForExistence(timeout: 10), "The sign-in screen shows")
+		try audit.run(on: app, screen: "Sign in")
+		audit.assertClean()
+	}
+}

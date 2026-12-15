@@ -29,6 +29,7 @@ struct StatusRow: View {
 			.onTapGesture { navigate(.post(status)) }
 			.accessibilityElement(children: .ignore)
 			.accessibilityLabel(label)
+			.accessibilityIdentifier("post")
 			.accessibilityAction(.default) { navigate(.post(status)) }
 			// Named actions are the only VoiceOver path. They're listed in
 			// reverse order of declaration, so this reads: View profile, Open

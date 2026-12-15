@@ -33,6 +33,11 @@ targets:
       - path: App
         excludes:
           - Info.plist
+      # Sample data for the demo mode UI tests run in (App/Demo). The same
+      # anonymised captures the Core tests use; left out of release builds.
+      - path: Core/Tests/TestFixtures/Fixtures
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: Core
         product: ClientModel
@@ -52,6 +57,10 @@ targets:
         # A11Y: system blue is ~4:1 on white, below WCAG AA's 4.5:1. AccentColor
         # uses Apple's Increase Contrast blues: #0040DD light, #409CFF dark.
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+      configs:
+        Release:
+          # The demo's sample data (see sources) ships only in debug builds.
+          EXCLUDED_SOURCE_FILE_NAMES: Fixtures
     info:
       path: App/Info.plist
       properties:
@@ -76,11 +85,31 @@ targets:
         # Only HTTPS via standard TLS: exempt, saves the question on every upload.
         ITSAppUsesNonExemptEncryption: false
 
+  # The accessibility audit (.github/workflows/accessibility.yml): opens each
+  # screen in the demo mode and audits it. Not part of TestFlight builds.
+  FedivoxUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: Fedivox
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jonathan859.fedivox.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Fedivox
+
 schemes:
   Fedivox:
     build:
       targets:
         Fedivox: all
+        FedivoxUITests: [test]
+    test:
+      targets:
+        - FedivoxUITests
+      gatherCoverageData: false
     run:
       config: Debug
     archive:
