@@ -18,11 +18,13 @@ let package = Package(
 	targets: [
 		.target(name: "MastodonAPI"),
 		.target(name: "ClientModel", dependencies: ["MastodonAPI"]),
-		.testTarget(
-			name: "MastodonAPITests",
-			dependencies: ["MastodonAPI"],
+		// Shared by the test targets; never part of the app.
+		.target(
+			name: "TestFixtures",
+			path: "Tests/TestFixtures",
 			resources: [.copy("Fixtures")]
 		),
-		.testTarget(name: "ClientModelTests", dependencies: ["ClientModel"]),
+		.testTarget(name: "MastodonAPITests", dependencies: ["MastodonAPI", "TestFixtures"]),
+		.testTarget(name: "ClientModelTests", dependencies: ["ClientModel", "TestFixtures"]),
 	]
 )

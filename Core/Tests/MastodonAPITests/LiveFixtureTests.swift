@@ -1,4 +1,5 @@
 import Foundation
+import TestFixtures
 import Testing
 @testable import MastodonAPI
 
@@ -10,10 +11,7 @@ import Testing
 	private let instance = URL(string: "https://home.example")!
 
 	private func text(_ name: String, _ ext: String) throws -> String {
-		guard let url = Bundle.module.url(forResource: name, withExtension: ext, subdirectory: "Fixtures") else {
-			throw Fixture.Missing(name: name)
-		}
-		return try String(contentsOf: url, encoding: .utf8)
+		try TestFixtures.text(name, extension: ext)
 	}
 
 	private func client(serving path: String, fixture: String, link: String? = nil) async throws -> (MastodonClient, FakeTransport) {
