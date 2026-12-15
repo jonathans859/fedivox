@@ -15,6 +15,9 @@ struct ThreadView: View {
 	@State private var showsProgress = false
 	@State private var position: String? = Self.currentID
 	@AccessibilityFocusState private var postFocused: Bool
+	/// VoiceOver is put on the post once per opening, not every time its
+	/// row scrolls back into view.
+	@State private var focusedOnce = false
 	private let client: MastodonClient
 	private static let currentID = "current"
 
@@ -80,7 +83,6 @@ struct ThreadView: View {
 		}
 		// Starts at the post rather than scrolling there from the top.
 		.scrollPosition(id: $position, anchor: .top)
-		.onAppear { postFocused = true }
 	}
 
 	@ViewBuilder
@@ -97,7 +99,15 @@ struct ThreadView: View {
 		.padding(.horizontal)
 		.background(entry.isCurrent ? Color.accentColor.opacity(0.08) : Color.clear)
 		if entry.isCurrent {
-			row.accessibilityFocused($postFocused)
+			// Rows are built lazily, so the post's row asks for VoiceOver
+			// itself when it exists, rather than the list when it appears.
+			row
+				.accessibilityFocused($postFocused)
+				.onAppear {
+					guard !focusedOnce else { return }
+					focusedOnce = true
+					postFocused = true
+				}
 		} else {
 			row
 		}
