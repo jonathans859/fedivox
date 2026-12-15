@@ -3,31 +3,20 @@ import MastodonAPI
 import SwiftUI
 import UIKit
 
-/// A post and its thread as one list: the posts it answers, the post, the
-/// replies. The post is drawn in full (picture and name, text with its links
-/// in place, pictures, poll, link preview, time, counts, buttons). With
-/// VoiceOver it's one element like the posts around it, with everything else
-/// as named actions. It's shown first, so VoiceOver lands on it, and the
-/// earlier posts go above it as soon as both have happened.
+/// One post's details on its own screen, without its thread: picture and
+/// name, the text with its links in place, pictures, poll, link preview, the
+/// time, the counts and the buttons. For VoiceOver each part is its own
+/// element, in reading order. The thread has its own screen (`ThreadView`).
 struct PostDetailView: View {
 	@State private var model: PostDetailModel
 	@State private var revealed: Bool
 	/// The screen opened from here: a profile, a list, another post.
 	@State private var route: Route?
-	@State private var showsAncestors = false
-	@State private var threadLoaded = false
-	/// VoiceOver has been on the post (or gave up being asked).
-	@State private var landed = false
-	@AccessibilityFocusState private var postFocused: Bool
-	@State private var showingLinks = false
-	@State private var choosingProfile = false
 	private let client: MastodonClient
-	private static let openedID = "opened"
 
 	@Environment(Interactions.self) private var interactions: Interactions?
 	@Environment(\.compose) private var compose
 	@Environment(\.openURL) private var openURL
-	@Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 
 	init(status: Status, client: MastodonClient) {
 		let model = PostDetailModel(status: status, client: client)
@@ -38,186 +27,21 @@ struct PostDetailView: View {
 
 	var body: some View {
 		let detail = model.detail(settings: .default, interactions: interactions)
-		ScrollViewReader { proxy in
-			ScrollView {
-				LazyVStack(alignment: .leading, spacing: 0) {
-					if showsAncestors {
-						threadRows(model.ancestors)
-					}
-					openedPost(detail)
-						.padding()
-						.id(Self.openedID)
-						.accessibilityFocused($postFocused)
-					Divider()
-					threadStatus
-					threadRows(model.descendants)
-				}
-			}
-			.task {
-				async let refreshed: Void = model.refresh()
-				await model.loadThread()
-				threadLoaded = true
-				placeAncestors(proxy)
-				await refreshed
-			}
-			.task {
-				// The post is the first element, so VoiceOver usually lands on
-				// it by itself. If it starts elsewhere, ask for the post once
-				// the opening animation is over (asked during it, VoiceOver
-				// ignores the app), then twice more.
-				guard voiceOverEnabled else { return }
-				let opened = ContinuousClock.now
-				for wait in [350, 600, 850] {
-					try? await Task.sleep(until: opened + .milliseconds(wait))
-					if Task.isCancelled || landed { return }
-					postFocused = true
-				}
-				try? await Task.sleep(until: opened + .milliseconds(1000))
-				landed = true
-				placeAncestors(proxy)
-			}
-			.onChange(of: postFocused) { _, focused in
-				if focused, !landed {
-					landed = true
-					placeAncestors(proxy)
-				}
-			}
+		ScrollView {
+			post(detail)
+				.padding()
+				.frame(maxWidth: .infinity, alignment: .leading)
 		}
-		.navigationTitle("Post")
+		.navigationTitle("Post details")
 		.navigationBarTitleDisplayMode(.inline)
 		.toolbar {
 			ToolbarItem(placement: .topBarTrailing) {
 				ShareMenu(url: detail.url)
 			}
 		}
+		.task { await model.refresh() }
 		.routes($route, client: client)
-		.confirmationDialog("Links", isPresented: $showingLinks) {
-			ForEach(links.indices, id: \.self) { index in
-				if let url = links[index].url {
-					Button(links[index].title) { openURL(url) }
-				}
-			}
-		}
-		.confirmationDialog("Whose profile?", isPresented: $choosingProfile) {
-			ForEach(people, id: \.self) { person in
-				Button(person.label) { route = .profile(person.target) }
-			}
-		}
 	}
-
-	/// Puts the earlier posts above the opened one once they've loaded and,
-	/// with VoiceOver, once it's on the post, so its first focus isn't one
-	/// of them. Scrolled so the post stays where it was.
-	private func placeAncestors(_ proxy: ScrollViewProxy) {
-		guard threadLoaded, !showsAncestors, !model.ancestors.isEmpty, landed || !voiceOverEnabled else { return }
-		var transaction = Transaction()
-		transaction.disablesAnimations = true
-		withTransaction(transaction) {
-			showsAncestors = true
-			proxy.scrollTo(Self.openedID, anchor: .top)
-		}
-		if voiceOverEnabled {
-			postFocused = true
-		}
-	}
-
-	// MARK: The post for VoiceOver
-
-	/// One element with VoiceOver: the post as its template reads it, then
-	/// when and how it was posted and its counts. Everything it offers is a
-	/// named action. Without VoiceOver its parts stay separate, so touch,
-	/// Voice Control and Switch Control reach every button.
-	@ViewBuilder
-	private func openedPost(_ detail: PostDetail) -> some View {
-		if voiceOverEnabled {
-			post(detail)
-				.accessibilityElement(children: .ignore)
-				.accessibilityLabel(spokenPost(detail))
-				.accessibilityAction(.default) {
-					if detail.contentWarning != nil {
-						revealed.toggle()
-					}
-				}
-				// Listed in reverse order of declaration: Reply first.
-				.accessibilityActions {
-					if let url = detail.url {
-						Button("Copy link") {
-							UIPasteboard.general.url = url
-							AccessibilityNotification.Announcement("Link copied.").post()
-						}
-						Button("Open in browser") { openURL(url) }
-					}
-					if !links.isEmpty {
-						Button("Open links") { showingLinks = true }
-					}
-					Button(people.count == 1 ? "View profile" : "View profiles") { viewProfile() }
-					if detail.favourites.count > 0 {
-						Button("Favourited by") { route = .favouritedBy(model.status) }
-					}
-					if detail.boosts.count > 0 {
-						Button("Boosted by") { route = .boostedBy(model.status) }
-					}
-					if detail.contentWarning != nil {
-						Button(revealed ? "Hide text" : "Show text") { revealed.toggle() }
-					}
-					if let interactions {
-						Button(Interaction.bookmark.actionName(isOn: interactions.isOn(.bookmark, for: model.status))) { act(.bookmark, in: interactions) }
-						Button(Interaction.favourite.actionName(isOn: interactions.isOn(.favourite, for: model.status))) { act(.favourite, in: interactions) }
-						if Interactions.canBoost(model.status) {
-							Button(Interaction.boost.actionName(isOn: interactions.isOn(.boost, for: model.status))) { act(.boost, in: interactions) }
-						}
-					}
-					if let compose {
-						Button("Reply") { compose(replyingTo: model.status) }
-					}
-				}
-				.accessibilityIdentifier("openedPost")
-		} else {
-			post(detail)
-		}
-	}
-
-	/// "Alice, …text…. Posted 8:55 AM. Public. 2 replies and 1 reply to them.
-	/// 3 boosts. 5 favourites."
-	private func spokenPost(_ detail: PostDetail) -> String {
-		var parts = [model.label(for: model.status, templates: .default, settings: .default)]
-		if model.isDeleted {
-			parts.insert("This post has been deleted.", at: 0)
-		}
-		parts += detail.facts
-		parts.append(model.threadPhase == .loaded ? model.repliesHeading : detail.replies)
-		parts.append(detail.boosts.text)
-		parts.append(detail.favourites.text)
-		return parts.map { $0.hasSuffix(".") ? $0 : "\($0)." }.joined(separator: " ")
-	}
-
-	private var people: [PersonChoice] {
-		PersonChoice.people(in: model.status, settings: .default)
-	}
-
-	private func viewProfile() {
-		if people.count == 1, let only = people.first {
-			route = .profile(only.target)
-		} else {
-			choosingProfile = true
-		}
-	}
-
-	private var links: [PostText.Link] {
-		let shown = model.status.displayed
-		return PostText(html: shown.content, mentions: shown.mentions).links.filter { $0.url != nil }
-	}
-
-	/// From a named action: nothing on screen speaks the result, so it's said.
-	private func act(_ interaction: Interaction, in interactions: Interactions) {
-		let status = model.status
-		Task {
-			if let said = await interactions.toggle(interaction, on: status) {
-				AccessibilityNotification.Announcement(said).post()
-			}
-		}
-	}
-
 	// MARK: The post
 
 	private func post(_ detail: PostDetail) -> some View {
@@ -330,7 +154,7 @@ struct PostDetailView: View {
 			.padding(12)
 			.overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(uiColor: .separator)))
 		if let quoted = quote.status {
-			Button { route = .post(quoted) } label: { box }
+			Button { route = .thread(quoted) } label: { box }
 				.buttonStyle(.plain)
 		} else {
 			box
@@ -505,43 +329,6 @@ struct PostDetailView: View {
 				.foregroundStyle(Color.subtle)
 				.accessibilityElement(children: .ignore)
 				.accessibilityLabel(text)
-		}
-	}
-
-	// MARK: The thread
-
-	/// Only while the replies load or when they couldn't be.
-	@ViewBuilder
-	private var threadStatus: some View {
-		switch model.threadPhase {
-		case .loading:
-			ProgressView("Loading the thread…")
-				.frame(maxWidth: .infinity)
-				.padding()
-		case .failed(let message):
-			VStack(alignment: .leading, spacing: 8) {
-				Text(message)
-				Button("Try loading the thread again") {
-					Task { await model.loadThread() }
-				}
-			}
-			.padding()
-		case .loaded:
-			EmptyView()
-		}
-	}
-
-	private func threadRows(_ statuses: [Status]) -> some View {
-		ForEach(statuses, id: \.id) { status in
-			StatusRow(
-				status: status,
-				label: model.label(for: status, templates: .default, settings: .default),
-				summary: model.summary(for: status, settings: .default)
-			) {
-				route = $0
-			}
-			.padding(.horizontal)
-			Divider()
 		}
 	}
 }

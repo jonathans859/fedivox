@@ -19,6 +19,10 @@ final class AuditTests: XCTestCase {
 		try audit.run(on: app, screen: "Timeline")
 
 		post.tap()
+		let current = app.descendants(matching: .any).matching(identifier: "currentPost").firstMatch
+		XCTAssertTrue(current.waitForExistence(timeout: 10), "The thread opens")
+		try audit.run(on: app, screen: "Thread")
+		current.tap()
 		let author = app.descendants(matching: .any).matching(identifier: "author").firstMatch
 		XCTAssertTrue(author.waitForExistence(timeout: 10), "The post screen opens")
 		try audit.run(on: app, screen: "Post")
