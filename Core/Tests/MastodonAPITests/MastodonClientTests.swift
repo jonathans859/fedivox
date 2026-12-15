@@ -349,3 +349,16 @@ private final class Rejections: @unchecked Sendable {
 		#expect(rejections.tokens.isEmpty)
 	}
 }
+
+@Suite struct StatusActionTests {
+	@Test func favouritesThroughItsOwnPath() async throws {
+		let fake = FakeTransport()
+		let status = try TestFixtures.text("status", extension: "json")
+		await fake.respond(to: .post, "/api/v1/statuses/42/favourite", json: status)
+		let client = MastodonClient(instance: URL(string: "https://home.example")!, accessToken: "secret", transport: fake)
+		_ = try await client.perform(.favourite, statusID: "42")
+		let request = try #require(await fake.requests.first)
+		#expect(request.method == .post)
+		#expect(request.url.path == "/api/v1/statuses/42/favourite")
+	}
+}

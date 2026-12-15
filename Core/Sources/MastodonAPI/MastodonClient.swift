@@ -116,6 +116,13 @@ public struct MastodonClient: Sendable {
 		try await page(url(for: "/api/v1/statuses/\(Self.pathComponent(statusID))/favourited_by", query: limitQuery(limit)))
 	}
 
+	/// Favourites, boosts or bookmarks a post, or undoes it. Answers with the
+	/// post as it is now. Boosting answers with the new boost, whose `reblog`
+	/// is the post; `displayed` gives the post either way.
+	public func perform(_ action: StatusAction, statusID: String) async throws -> Status {
+		try await postForm("/api/v1/statuses/\(Self.pathComponent(statusID))/\(action.rawValue)", fields: [])
+	}
+
 	/// Another page of any list, from a cursor of an earlier page.
 	public func page<Element: Decodable & Sendable>(_ cursor: PageCursor<Element>) async throws -> Page<Element> {
 		try await page(cursor.url)

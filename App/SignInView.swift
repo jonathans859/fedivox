@@ -18,14 +18,16 @@ struct SignInView: View {
 				Text(addingAnotherAccount ? "Add an account" : "Sign in to Mastodon")
 					.font(.headline)
 					.accessibilityAddTraits(.isHeader)
-				TextField("Server", text: $model.server, prompt: Text("mastodon.social"))
+				// Vertical, so the field grows with the text size instead of
+				// cutting it off. Return still signs in (see `server`).
+				TextField("Server", text: server, prompt: Text("mastodon.social"), axis: .vertical)
+					.lineLimit(1...3)
 					.accessibilityIdentifier("server")
 					.textContentType(.URL)
 					.keyboardType(.URL)
 					.textInputAutocapitalization(.never)
 					.autocorrectionDisabled()
 					.submitLabel(.go)
-					.onSubmit(signIn)
 				Button("Sign in", action: signIn)
 					.disabled(model.step.isWorking)
 			}
@@ -44,6 +46,22 @@ struct SignInView: View {
 				AccessibilityNotification.Announcement(message).post()
 			}
 		}
+	}
+
+	/// The server name. A vertical field takes Return as a new line, so a
+	/// new line means "sign in" and is never kept.
+	private var server: Binding<String> {
+		Binding(
+			get: { model.server },
+			set: { text in
+				if text.contains("\n") {
+					model.server = text.replacingOccurrences(of: "\n", with: "")
+					signIn()
+				} else {
+					model.server = text
+				}
+			}
+		)
 	}
 
 	private func signIn() {

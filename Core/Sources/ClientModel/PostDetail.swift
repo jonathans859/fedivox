@@ -299,6 +299,11 @@ public final class PostDetailModel {
 		PostDetail(status: status, in: TextEnvironment(settings: settings, now: now))
 	}
 
+	/// The detail with your favourites, boosts and bookmarks applied.
+	public func detail(settings: TextSettings, interactions: Interactions?) -> PostDetail {
+		PostDetail(status: interactions?.applied(to: status) ?? status, in: TextEnvironment(settings: settings, now: now))
+	}
+
 	public func label(for status: Status, templates: PostTemplates, settings: TextSettings) -> String {
 		templates.label(for: status, in: TextEnvironment(settings: settings, now: now))
 	}

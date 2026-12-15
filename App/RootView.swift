@@ -22,5 +22,6 @@ struct RootView: View {
 				SignInView(model: services.signIn, loadProblem: services.accounts.loadProblem)
 			}
 		}
+		.environment(services.accounts.current.map { services.interactions(for: $0) })
 	}
 }

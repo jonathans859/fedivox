@@ -15,6 +15,7 @@ struct StatusRow: View {
 	/// Opens another screen: the post, a profile.
 	let navigate: (Route) -> Void
 
+	@Environment(Interactions.self) private var interactions: Interactions?
 	@Environment(\.openURL) private var openURL
 	@Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 	@Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -32,8 +33,8 @@ struct StatusRow: View {
 			.accessibilityIdentifier("post")
 			.accessibilityAction(.default) { navigate(.post(status)) }
 			// Named actions are the only VoiceOver path. They're listed in
-			// reverse order of declaration, so this reads: View profile, Open
-			// links, Open in browser, Copy link.
+			// reverse order of declaration, so this reads: Boost, Favourite,
+			// Bookmark, View profile, Open links, Open in browser, Copy link.
 			.accessibilityActions {
 				if let url = postURL {
 					Button("Copy link") { copy(url) }
@@ -43,11 +44,25 @@ struct StatusRow: View {
 					Button("Open links") { showingLinks = true }
 				}
 				Button(people.count == 1 ? "View profile" : "View profiles") { viewProfile() }
+				if let interactions {
+					Button(Interaction.bookmark.actionName(isOn: interactions.isOn(.bookmark, for: status))) { act(.bookmark) }
+					Button(Interaction.favourite.actionName(isOn: interactions.isOn(.favourite, for: status))) { act(.favourite) }
+					if Interactions.canBoost(status) {
+						Button(Interaction.boost.actionName(isOn: interactions.isOn(.boost, for: status))) { act(.boost) }
+					}
+				}
 			}
 			// The same actions for touch, in reading order. Empty while
 			// VoiceOver runs, or every action would be listed twice.
 			.contextMenu {
 				if !voiceOverEnabled {
+					if let interactions {
+						if Interactions.canBoost(status) {
+							Button(Interaction.boost.actionName(isOn: interactions.isOn(.boost, for: status))) { act(.boost) }
+						}
+						Button(Interaction.favourite.actionName(isOn: interactions.isOn(.favourite, for: status))) { act(.favourite) }
+						Button(Interaction.bookmark.actionName(isOn: interactions.isOn(.bookmark, for: status))) { act(.bookmark) }
+					}
 					Button(people.count == 1 ? "View profile" : "View profiles") { viewProfile() }
 					if !links.isEmpty {
 						Button("Open links") { showingLinks = true }
@@ -153,11 +168,19 @@ struct StatusRow: View {
 		}
 	}
 
+	/// Replies, boosts, favourites and bookmark, as buttons for touch.
+	/// VoiceOver gets the same as named actions on the whole row.
 	private var counts: some View {
-		HStack(spacing: 28) {
-			count(summary.replies, systemImage: "bubble.left")
-			count(summary.boosts, systemImage: "arrow.2.squarepath")
-			count(summary.favourites, systemImage: "star")
+		let shown = interactions?.applied(to: status).displayed ?? status.displayed
+		return HStack(spacing: 28) {
+			count(shown.repliesCount, systemImage: "bubble.left")
+			if Interactions.canBoost(status) {
+				countButton(.boost, count: shown.reblogsCount, isOn: shown.reblogged ?? false, systemImage: "arrow.2.squarepath", onImage: "arrow.2.squarepath", tint: .green)
+			} else {
+				count(shown.reblogsCount, systemImage: "lock")
+			}
+			countButton(.favourite, count: shown.favouritesCount, isOn: shown.favourited ?? false, systemImage: "star", onImage: "star.fill", tint: .orange)
+			countButton(.bookmark, count: nil, isOn: shown.bookmarked ?? false, systemImage: "bookmark", onImage: "bookmark.fill", tint: .accentColor)
 		}
 		.font(.footnote)
 		.foregroundStyle(Color.subtle)
@@ -171,6 +194,22 @@ struct StatusRow: View {
 				Text(value.formatted())
 			}
 		}
+	}
+
+	private func countButton(_ interaction: Interaction, count: Int?, isOn: Bool, systemImage: String, onImage: String, tint: Color) -> some View {
+		Button { act(interaction) } label: {
+			HStack(spacing: 4) {
+				Image(systemName: isOn ? onImage : systemImage)
+					.foregroundStyle(isOn ? tint : Color.subtle)
+				if let count, count > 0 {
+					Text(count.formatted())
+				}
+			}
+			.frame(minHeight: 32)
+			.contentShape(Rectangle())
+		}
+		.buttonStyle(.borderless)
+		.disabled(interactions == nil)
 	}
 
 	// MARK: Actions
@@ -198,6 +237,17 @@ struct StatusRow: View {
 	private var links: [PostText.Link] {
 		let shown = status.displayed
 		return PostText(html: shown.content, mentions: shown.mentions).links.filter { $0.url != nil }
+	}
+
+	/// Favourites, boosts or bookmarks, then says what happened: the row's
+	/// label doesn't change, so nothing else would.
+	private func act(_ interaction: Interaction) {
+		guard let interactions else { return }
+		Task {
+			if let said = await interactions.toggle(interaction, on: status) {
+				AccessibilityNotification.Announcement(said).post()
+			}
+		}
 	}
 
 	private func copy(_ url: URL) {

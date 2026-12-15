@@ -13,6 +13,7 @@ struct PostDetailView: View {
 	@State private var route: Route?
 	private let client: MastodonClient
 
+	@Environment(Interactions.self) private var interactions: Interactions?
 	@Environment(\.openURL) private var openURL
 
 	init(status: Status, client: MastodonClient) {
@@ -23,7 +24,7 @@ struct PostDetailView: View {
 	}
 
 	var body: some View {
-		let detail = model.detail(settings: .default)
+		let detail = model.detail(settings: .default, interactions: interactions)
 		ScrollView {
 			LazyVStack(alignment: .leading, spacing: 0) {
 				post(detail)
@@ -97,6 +98,7 @@ struct PostDetailView: View {
 				.foregroundStyle(Color.subtle)
 			Divider()
 			countsBar(detail)
+			actionsBar
 		}
 	}
 
@@ -241,6 +243,50 @@ struct PostDetailView: View {
 		.disabled(card.url == nil)
 		.accessibilityElement(children: .combine)
 		.accessibilityAddTraits(.isLink)
+	}
+
+	/// Boost, favourite and bookmark, as buttons that stay pressed. VoiceOver
+	/// reads whether each is on, so only a failure is announced.
+	@ViewBuilder
+	private var actionsBar: some View {
+		if let interactions {
+			HStack(spacing: 0) {
+				if Interactions.canBoost(model.status) {
+					actionToggle(.boost, in: interactions, title: "Boost", systemImage: "arrow.2.squarepath", onImage: "arrow.2.squarepath", tint: .green)
+				}
+				actionToggle(.favourite, in: interactions, title: "Favourite", systemImage: "star", onImage: "star.fill", tint: .orange)
+				actionToggle(.bookmark, in: interactions, title: "Bookmark", systemImage: "bookmark", onImage: "bookmark.fill", tint: .accentColor)
+			}
+			.font(.footnote)
+		}
+	}
+
+	private func actionToggle(_ interaction: Interaction, in interactions: Interactions, title: String, systemImage: String, onImage: String, tint: Color) -> some View {
+		let isOn = interactions.isOn(interaction, for: model.status)
+		return Toggle(isOn: Binding(get: { isOn }, set: { _ in toggle(interaction, in: interactions) })) {
+			VStack(spacing: 4) {
+				Image(systemName: isOn ? onImage : systemImage)
+					.foregroundStyle(isOn ? tint : Color.primary)
+				Text(title)
+			}
+			.frame(maxWidth: .infinity, minHeight: 44)
+			.contentShape(Rectangle())
+		}
+		.toggleStyle(.button)
+		.buttonStyle(.plain)
+	}
+
+	private func toggle(_ interaction: Interaction, in interactions: Interactions) {
+		let status = model.status
+		Task {
+			let wasOn = interactions.isOn(interaction, for: status)
+			let said = await interactions.toggle(interaction, on: status)
+			// Success shows in the button's own state; a refusal turns it back
+			// without a word, so that's said.
+			if let said, interactions.isOn(interaction, for: status) == wasOn {
+				AccessibilityNotification.Announcement(said).post()
+			}
+		}
 	}
 
 	/// Replies, boosts and favourites side by side. Boosts and favourites

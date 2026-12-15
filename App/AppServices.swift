@@ -20,6 +20,7 @@ final class AppServices {
 	/// connection comes back.
 	private(set) var isOnline = true
 	@ObservationIgnored private let pathMonitor = NWPathMonitor()
+	@ObservationIgnored private var interactionStores: [String: Interactions] = [:]
 
 	init() {
 		let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
@@ -63,6 +64,17 @@ final class AppServices {
 			}
 		}
 		pathMonitor.start(queue: DispatchQueue(label: "Network path"))
+	}
+
+	/// The account's favourites, boosts and bookmarks, one store per account
+	/// for every screen.
+	func interactions(for account: SignedInAccount) -> Interactions {
+		if let store = interactionStores[account.id] {
+			return store
+		}
+		let store = Interactions(client: account.client(transport: transport, userAgent: userAgent))
+		interactionStores[account.id] = store
+		return store
 	}
 
 	func signOut(_ account: SignedInAccount) async throws {

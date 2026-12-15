@@ -114,6 +114,7 @@ struct ProfileView: View {
 			Text("@" + detail.handle)
 				.font(.subheadline)
 				.foregroundStyle(Color.subtle)
+				.accessibilityLabel("Handle: \(detail.handle)")
 		}
 	}
 
