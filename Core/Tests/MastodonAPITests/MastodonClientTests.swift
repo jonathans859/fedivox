@@ -1,0 +1,244 @@
+import Foundation
+import Testing
+@testable import MastodonAPI
+
+private let instance = URL(string: "https://example.social")!
+
+private func makeClient(token: String? = "secret-token") -> (MastodonClient, FakeTransport) {
+	let fake = FakeTransport()
+	let client = MastodonClient(instance: instance, accessToken: token, userAgent: "TestAgent/1.0", transport: fake)
+	return (client, fake)
+}
+
+/// A timeline array: the full post, the boost, and one element no server should send.
+private func timelineJSON() throws -> String {
+	let full = String(decoding: try Fixture.data("status"), as: UTF8.self)
+	let boost = String(decoding: try Fixture.data("status-boost-of-quote"), as: UTF8.self)
+	return "[\(full), \(boost), {\"id\": \"broken\"}]"
+}
+
+@Suite struct MastodonClientRequestTests {
+	@Test func sendsTokenAcceptAndUserAgent() async throws {
+		let (client, fake) = makeClient()
+		let account = String(decoding: try Fixture.data("status"), as: UTF8.self)
+		let accountOnly = try MastodonJSON.encoder().encode(MastodonJSON.decoder().decode(Status.self, from: Data(account.utf8)).account)
+		await fake.respond(to: .get, "/api/v1/accounts/verify_credentials", json: String(decoding: accountOnly, as: UTF8.self))
+
+		let me = try await client.verifyCredentials()
+
+		#expect(me.acct == "alice")
+		let request = try #require(await fake.requests.first)
+		#expect(request.headers["Authorization"] == "Bearer secret-token")
+		#expect(request.headers["Accept"] == "application/json")
+		#expect(request.headers["User-Agent"] == "TestAgent/1.0")
+		#expect(request.url.absoluteString == "https://example.social/api/v1/accounts/verify_credentials")
+	}
+
+	@Test func sendsNoAuthorizationWithoutAToken() async throws {
+		let (client, fake) = makeClient(token: nil)
+		await fake.respond(to: .get, "/api/v2/instance", json: String(decoding: try Fixture.data("instance"), as: UTF8.self))
+
+		let info = try await client.instanceInfo()
+
+		#expect(info.domain == "example.social")
+		#expect(await fake.requests.first?.headers["Authorization"] == nil)
+	}
+
+	@Test func fetchesAPostAndItsThread() async throws {
+		let (client, fake) = makeClient()
+		let post = String(decoding: try Fixture.data("status"), as: UTF8.self)
+		await fake.respond(to: .get, "/api/v1/statuses/117789401372585919", json: post)
+		await fake.respond(to: .get, "/api/v1/statuses/117789401372585919/context", json: #"{"ancestors": [\#(post)], "descendants": []}"#)
+
+		let status = try await client.status(id: "117789401372585919")
+		let context = try await client.context(ofStatus: status.id)
+
+		#expect(status.id == "117789401372585919")
+		#expect(context.ancestors.count == 1)
+		#expect(context.descendants.isEmpty)
+	}
+
+	@Test func idsCannotChangeThePath() {
+		#expect(MastodonClient.pathComponent("12/../admin?x") == "12%2F..%2Fadmin%3Fx")
+		#expect(MastodonClient.pathComponent("117789401372585919") == "117789401372585919")
+	}
+}
+
+@Suite struct MastodonClientPagingTests {
+	@Test func homeTimelineReadsItemsAndCursors() async throws {
+		let (client, fake) = makeClient()
+		await fake.respond(to: .get, "/api/v1/timelines/home", json: try timelineJSON(), headers: [
+			"link": #"<https://example.social/api/v1/timelines/home?limit=20&max_id=117789401284342086>; rel="next", <https://example.social/api/v1/timelines/home?limit=20&min_id=117789401372585919>; rel="prev""#,
+		])
+
+		let page = try await client.homeTimeline(limit: 20)
+
+		#expect(page.items.map(\.id) == ["117789401372585919", "117789401284342086"])
+		#expect(page.unreadableCount == 1)
+		#expect(page.next?.url.query == "limit=20&max_id=117789401284342086")
+		#expect(page.previous?.url.query == "limit=20&min_id=117789401372585919")
+		#expect(await fake.requests.first?.url.query == "limit=20")
+	}
+
+	@Test func followingACursorRequestsItsURLAsGiven() async throws {
+		let (client, fake) = makeClient()
+		await fake.respond(to: .get, "/api/v1/timelines/home", json: "[]", headers: [
+			"Link": #"<https://example.social/api/v1/timelines/home?max_id=5>; rel="next""#,
+		])
+
+		let first = try await client.homeTimeline()
+		let next = try #require(first.next)
+		let second = try await client.page(next)
+
+		#expect(await fake.requests.last?.url == next.url)
+		#expect(await fake.requests.last?.headers["Authorization"] == "Bearer secret-token")
+		#expect(second.items.isEmpty)
+	}
+
+	@Test func linksToAnotherServerAreDropped() async throws {
+		let (client, fake) = makeClient()
+		await fake.respond(to: .get, "/api/v1/timelines/home", json: "[]", headers: [
+			"Link": #"<https://evil.example/steal?max_id=5>; rel="next", <http://example.social/api/v1/timelines/home?min_id=9>; rel="prev""#,
+		])
+
+		let page = try await client.homeTimeline()
+
+		#expect(page.next == nil)
+		// Same host but plain http: a different origin, so dropped too.
+		#expect(page.previous == nil)
+	}
+
+	@Test func noLinkHeaderMeansTheEnd() async throws {
+		let (client, fake) = makeClient()
+		await fake.respond(to: .get, "/api/v1/timelines/home", json: "[]")
+
+		let page = try await client.homeTimeline()
+
+		#expect(page.next == nil)
+		#expect(page.previous == nil)
+	}
+}
+
+@Suite struct LinkHeaderTests {
+	private let base = URL(string: "https://example.social/api/v1/trends/statuses")!
+
+	@Test func readsSeveralRelations() {
+		let links = LinkHeader.parse(#"<https://example.social/a?x=1>; rel="next", <https://example.social/a?x=2>; rel="prev""#, relativeTo: base)
+		#expect(links["next"]?.absoluteString == "https://example.social/a?x=1")
+		#expect(links["prev"]?.absoluteString == "https://example.social/a?x=2")
+	}
+
+	@Test func handlesCommasInsideURLsAndUnquotedRel() {
+		let links = LinkHeader.parse("<https://example.social/a?ids=1,2,3>; rel=next", relativeTo: base)
+		#expect(links["next"]?.absoluteString == "https://example.social/a?ids=1,2,3")
+	}
+
+	@Test func resolvesRelativeURLs() {
+		let links = LinkHeader.parse(#"</api/v1/trends/statuses?offset=2>; rel="next""#, relativeTo: base)
+		#expect(links["next"]?.absoluteString == "https://example.social/api/v1/trends/statuses?offset=2")
+	}
+
+	@Test func ignoresGarbage() {
+		#expect(LinkHeader.parse("nonsense; rel=next, <>", relativeTo: base)["next"] == nil)
+	}
+
+	@Test func originsCompareWithDefaultPorts() throws {
+		let a = try #require(URL(string: "https://Example.social"))
+		let b = try #require(URL(string: "https://example.social:443/api/v1"))
+		let c = try #require(URL(string: "https://example.social:8443/api/v1"))
+		#expect(a.hasSameOrigin(as: b))
+		#expect(!a.hasSameOrigin(as: c))
+	}
+}
+
+@Suite struct MastodonClientErrorTests {
+	@Test(arguments: [
+		(401, #"{"error":"The access token was revoked"}"#, MastodonError.unauthorized),
+		(403, #"{"error":"Your login is currently disabled"}"#, .forbidden(serverMessage: "Your login is currently disabled")),
+		(404, #"{"error":"Record not found"}"#, .notFound),
+		(410, "", .notFound),
+		(422, #"{"error":"This method requires an authenticated user"}"#, .unprocessable(serverMessage: "This method requires an authenticated user")),
+		(503, "<html>Bad gateway</html>", .serverError(statusCode: 503)),
+		(418, "", .unexpectedStatus(statusCode: 418, serverMessage: nil)),
+	])
+	func mapsStatusCodes(status: Int, body: String, expected: MastodonError) async {
+		let (client, fake) = makeClient()
+		await fake.respond(to: .get, "/api/v1/statuses/1", with: HTTPResponse(statusCode: status, body: Data(body.utf8)))
+		await #expect(throws: expected) {
+			try await client.status(id: "1")
+		}
+	}
+
+	@Test func rateLimitCarriesTheResetTime() async throws {
+		let (client, fake) = makeClient()
+		await fake.respond(to: .get, "/api/v1/statuses/1", with: HTTPResponse(
+			statusCode: 429,
+			headers: ["x-ratelimit-reset": "2026-12-15T08:35:00.725Z"],
+			body: Data(#"{"error":"Too many requests"}"#.utf8)
+		))
+		let reset = try #require(MastodonJSON.parseDate("2026-12-15T08:35:00.725Z"))
+		await #expect(throws: MastodonError.rateLimited(retryAt: reset)) {
+			try await client.status(id: "1")
+		}
+	}
+
+	@Test func transportFailuresBecomeMastodonErrors() async {
+		let (client, fake) = makeClient()
+		await fake.fail(.get, "/api/v1/statuses/1", with: .offline)
+		await #expect(throws: MastodonError.offline) {
+			try await client.status(id: "1")
+		}
+	}
+
+	@Test func unreadableJSONIsAnInvalidResponse() async {
+		let (client, fake) = makeClient()
+		await fake.respond(to: .get, "/api/v1/statuses/1", json: #"{"id": 1}"#)
+		do {
+			_ = try await client.status(id: "1")
+			Issue.record("Expected an error")
+		} catch let error as MastodonError {
+			guard case .invalidResponse(let detail) = error else {
+				Issue.record("Wrong error: \(error)")
+				return
+			}
+			#expect(detail.hasPrefix("Status"))
+		} catch {
+			Issue.record("Wrong error type: \(error)")
+		}
+	}
+}
+
+@Suite struct MastodonErrorMessageTests {
+	private let now = Date(timeIntervalSince1970: 1_797_323_878)
+
+	@Test func everyMessageIsAWholeSentence() {
+		let all: [MastodonError] = [
+			.offline, .timedOut, .serverNotFound, .cannotConnect, .insecureConnection, .unauthorized,
+			.forbidden(serverMessage: nil), .notFound, .rateLimited(retryAt: nil),
+			.unprocessable(serverMessage: nil), .serverError(statusCode: 500),
+			.unexpectedStatus(statusCode: 418, serverMessage: nil),
+			.invalidResponse(detail: "x"), .connectionFailed(code: -1),
+		]
+		for error in all {
+			let message = error.message(now: now)
+			#expect(message.first?.isUppercase == true, "\(error)")
+			#expect(message.hasSuffix("."), "\(error)")
+		}
+	}
+
+	@Test func serverMessagesGetAFullStop() {
+		#expect(MastodonError.unprocessable(serverMessage: "Text can't be blank").message(now: now) == "Text can't be blank.")
+		#expect(MastodonError.forbidden(serverMessage: "  ").message(now: now) == "The server doesn't allow this.")
+	}
+
+	@Test func rateLimitSaysHowLongToWait() {
+		let soon = MastodonError.rateLimited(retryAt: now.addingTimeInterval(30)).message(now: now)
+		let later = MastodonError.rateLimited(retryAt: now.addingTimeInterval(4 * 60 + 10)).message(now: now)
+		#expect(soon.hasSuffix("Try again in a minute."))
+		#expect(later.hasSuffix("Try again in 5 minutes."))
+	}
+
+	@Test func detailsForLogsAreNotSpoken() {
+		#expect(!MastodonError.invalidResponse(detail: "keyNotFound").message(now: now).contains("keyNotFound"))
+	}
+}

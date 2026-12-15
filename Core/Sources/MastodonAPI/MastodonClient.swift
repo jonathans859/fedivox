@@ -1,0 +1,131 @@
+import Foundation
+
+/// Talks to one Mastodon server, optionally as one signed-in account.
+///
+/// Every method throws `MastodonError`, or `CancellationError` when the calling
+/// task is cancelled.
+public struct MastodonClient: Sendable {
+	/// The server's origin, for example `https://example.social`.
+	public let instance: URL
+	private let accessToken: String?
+	private let userAgent: String?
+	private let transport: any HTTPTransport
+
+	public init(instance: URL, accessToken: String? = nil, userAgent: String? = nil, transport: any HTTPTransport) {
+		self.instance = instance
+		self.accessToken = accessToken
+		self.userAgent = userAgent
+		self.transport = transport
+	}
+
+	// MARK: Endpoints
+
+	/// The signed-in account. Also the way to check a token still works.
+	public func verifyCredentials() async throws -> Account {
+		try await get("/api/v1/accounts/verify_credentials")
+	}
+
+	/// The server's name, version and limits. Works without a login.
+	public func instanceInfo() async throws -> Instance {
+		try await get("/api/v2/instance")
+	}
+
+	/// The newest page of the home timeline. `limit` is capped at 40 by the server.
+	public func homeTimeline(limit: Int? = nil) async throws -> Page<Status> {
+		try await page(url(for: "/api/v1/timelines/home", query: limitQuery(limit)))
+	}
+
+	public func status(id: String) async throws -> Status {
+		try await get("/api/v1/statuses/\(Self.pathComponent(id))")
+	}
+
+	/// The posts above and below a post in its thread.
+	public func context(ofStatus id: String) async throws -> StatusContext {
+		try await get("/api/v1/statuses/\(Self.pathComponent(id))/context")
+	}
+
+	/// Another page of any list, from a cursor of an earlier page.
+	public func page<Element: Decodable & Sendable>(_ cursor: PageCursor<Element>) async throws -> Page<Element> {
+		try await page(cursor.url)
+	}
+
+	// MARK: Plumbing
+
+	private func get<T: Decodable>(_ path: String, query: [URLQueryItem] = []) async throws -> T {
+		let response = try await send(HTTPRequest(url: url(for: path, query: query)))
+		return try decode(T.self, from: response)
+	}
+
+	private func page<Element: Decodable & Sendable>(_ url: URL) async throws -> Page<Element> {
+		let response = try await send(HTTPRequest(url: url))
+		let list = try decode(LossyArray<Element>.self, from: response)
+		let links = response.headers["Link"].map { LinkHeader.parse($0, relativeTo: url) } ?? [:]
+		return Page(
+			items: list.elements,
+			next: cursor(links["next"]),
+			previous: cursor(links["prev"]),
+			unreadableCount: list.failures
+		)
+	}
+
+	/// Sends a request with the login and identification headers, and turns
+	/// every failure into a `MastodonError`.
+	private func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+		var request = request
+		request.headers["Accept"] = "application/json"
+		if let accessToken {
+			request.headers["Authorization"] = "Bearer \(accessToken)"
+		}
+		if let userAgent {
+			request.headers["User-Agent"] = userAgent
+		}
+		let response: HTTPResponse
+		do {
+			response = try await transport.send(request)
+		} catch let error as TransportError {
+			throw MastodonError(error)
+		}
+		guard response.isSuccess else {
+			throw MastodonError(response: response)
+		}
+		return response
+	}
+
+	private func decode<T: Decodable>(_ type: T.Type, from response: HTTPResponse) throws -> T {
+		do {
+			return try MastodonJSON.decoder().decode(type, from: response.body)
+		} catch {
+			throw MastodonError.invalidResponse(detail: "\(T.self): \(error)")
+		}
+	}
+
+	/// Only links back to this server become cursors (see `PageCursor`).
+	private func cursor<Element>(_ url: URL?) -> PageCursor<Element>? {
+		guard let url, url.hasSameOrigin(as: instance) else {
+			return nil
+		}
+		return PageCursor(url: url)
+	}
+
+	func url(for path: String, query: [URLQueryItem] = []) -> URL {
+		var components = URLComponents()
+		components.scheme = instance.scheme
+		components.host = instance.host
+		components.port = instance.port
+		components.percentEncodedPath = path
+		components.queryItems = query.isEmpty ? nil : query
+		// Scheme and host come from a valid URL and the path is ours, so this
+		// can't fail; fall back to the instance rather than force-unwrapping.
+		return components.url ?? instance
+	}
+
+	private func limitQuery(_ limit: Int?) -> [URLQueryItem] {
+		limit.map { [URLQueryItem(name: "limit", value: String($0))] } ?? []
+	}
+
+	/// Ids are numeric on Mastodon but opaque strings elsewhere; encode them so
+	/// a stray `/` or `?` can't change the request.
+	static func pathComponent(_ id: String) -> String {
+		id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/?#"))) ?? id
+	}
+}
