@@ -27,6 +27,13 @@ struct SettingsView: View {
 					.pickerStyle(.menu)
 				}
 				Section {
+					NavigationLink {
+						TabsSettingsView(settings: settings)
+					} label: {
+						Label("Tabs", systemImage: "rectangle.split.3x1")
+					}
+				}
+				Section {
 					Text("Account")
 						.font(.headline)
 						.accessibilityAddTraits(.isHeader)

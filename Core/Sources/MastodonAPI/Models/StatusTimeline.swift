@@ -43,4 +43,9 @@ public enum StatusTimeline: Hashable, Sendable {
 public struct MastodonList: Codable, Hashable, Sendable, Identifiable {
 	public var id: String
 	public var title: String
+
+	public init(id: String, title: String) {
+		self.id = id
+		self.title = title
+	}
 }

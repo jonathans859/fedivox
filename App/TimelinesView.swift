@@ -9,6 +9,7 @@ struct TimelinesView: View {
 	let account: SignedInAccount
 	let services: AppServices
 	@State private var directory: TimelineDirectory
+	@Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 	private let client: MastodonClient
 
 	init(account: SignedInAccount, services: AppServices) {
@@ -22,17 +23,17 @@ struct TimelinesView: View {
 	var body: some View {
 		List {
 			Section {
-				link("Mentions", systemImage: "at", to: .mentions)
-				link("Bookmarks", systemImage: "bookmark", to: .timeline(.bookmarks, title: "Bookmarks"))
-				link("Favourites", systemImage: "star", to: .timeline(.favourites, title: "Favourites"))
-				link("Local", systemImage: "building.2", to: .timeline(.local, title: "Local"))
-				link("Federated", systemImage: "globe", to: .timeline(.federated, title: "Federated"))
+				link(.mentions, to: .mentions)
+				link(.bookmarks, to: .timeline(.bookmarks, title: "Bookmarks"))
+				link(.favourites, to: .timeline(.favourites, title: "Favourites"))
+				link(.local, to: .timeline(.local, title: "Local"))
+				link(.federated, to: .timeline(.federated, title: "Federated"))
 			}
 			if !directory.lists.isEmpty {
 				Section {
 					heading("Lists")
 					ForEach(directory.lists) { list in
-						link(list.title, systemImage: "list.bullet.rectangle", to: .timeline(.list(list.id), title: list.title))
+						link(.list(list), to: .timeline(.list(list.id), title: list.title))
 					}
 				}
 			}
@@ -40,7 +41,7 @@ struct TimelinesView: View {
 				Section {
 					heading("Hashtags")
 					ForEach(directory.hashtags, id: \.name) { tag in
-						link("#\(tag.name)", systemImage: "number", to: .timeline(.hashtag(tag.name), title: "#\(tag.name)"))
+						link(.hashtag(tag.name), to: .timeline(.hashtag(tag.name), title: "#\(tag.name)"))
 					}
 				}
 			}
@@ -60,10 +61,37 @@ struct TimelinesView: View {
 		.accountToolbar(account, services: services)
 	}
 
-	private func link(_ title: String, systemImage: String, to route: Route) -> some View {
-		NavigationLink(value: route) {
-			Label(title, systemImage: systemImage)
+	/// A timeline to open, which can also be given a tab of its own ("Tab"
+	/// after its name when it has one).
+	private func link(_ tab: AppTab, to route: Route) -> some View {
+		let isTab = services.settings.hasTab(tab)
+		let action = isTab ? "Remove tab" : "Add as tab"
+		return NavigationLink(value: route) {
+			HStack {
+				Label(tab.title, systemImage: tab.systemImage)
+				Spacer()
+				if isTab {
+					// Said as the value instead.
+					Text("Tab")
+						.font(.subheadline)
+						.foregroundStyle(Color.subtle)
+						.accessibilityHidden(true)
+				}
+			}
 		}
+		.accessibilityValue(isTab ? "Tab" : "")
+		.accessibilityAction(named: action) { toggle(tab) }
+		.contextMenu {
+			if !voiceOverEnabled {
+				Button(action) { toggle(tab) }
+			}
+		}
+	}
+
+	private func toggle(_ tab: AppTab) {
+		let adding = !services.settings.hasTab(tab)
+		services.settings.toggleTab(tab)
+		AccessibilityNotification.Announcement(adding ? "\(tab.title) added as a tab." : "\(tab.title) tab removed.").post()
 	}
 
 	/// A first-row heading: section headers fail the contrast audit, and
