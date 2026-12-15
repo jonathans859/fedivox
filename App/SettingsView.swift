@@ -5,6 +5,9 @@ import SwiftUI
 struct SettingsView: View {
 	@Bindable var settings: AppSettings
 	let versionDescription: String
+	let account: SignedInAccount
+	let signOut: () async -> Void
+	@State private var confirmingSignOut = false
 	@Environment(\.dismiss) private var dismiss
 
 	var body: some View {
@@ -24,7 +27,23 @@ struct SettingsView: View {
 					.pickerStyle(.menu)
 				}
 				Section {
+					Text("Account")
+						.font(.headline)
+						.accessibilityAddTraits(.isHeader)
+					Button("Sign out of \(account.handle)", role: .destructive) {
+						confirmingSignOut = true
+					}
+				}
+				Section {
 					Text(versionDescription)
+				}
+			}
+			.confirmationDialog("Sign out of \(account.handle)?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
+				Button("Sign out", role: .destructive) {
+					Task {
+						dismiss()
+						await signOut()
+					}
 				}
 			}
 			.navigationTitle("Settings")

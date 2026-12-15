@@ -27,6 +27,6 @@ struct HomeTimelineView: View {
 			)
 		}
 		.navigationTitle("Home")
-		.accountToolbar(account, services: services)
+		.accountToolbar(account, services: services, newPost: true)
 	}
 }
