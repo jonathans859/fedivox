@@ -295,3 +295,26 @@ private func timelineJSON() throws -> String {
 		#expect(queries == ["limit=40&max_id=100", "min_id=100"])
 	}
 }
+
+@Suite struct ProfileEndpointTests {
+	private let server = URL(string: "https://home.example")!
+
+	@Test func readsAnAccountsPostsWithoutReplies() async throws {
+		let transport = FakeTransport()
+		await transport.respond(to: .get, "/api/v1/accounts/7/statuses", json: "[]")
+		_ = try await MastodonClient(instance: server, transport: transport).accountStatuses(id: "7", limit: 40, maxID: "100")
+		let queries = await transport.requests.map { $0.url.query ?? "" }
+		#expect(queries == ["limit=40&max_id=100&exclude_replies=true"])
+	}
+
+	@Test func readsWhoBoostedAndFavourited() async throws {
+		let transport = FakeTransport()
+		await transport.respond(to: .get, "/api/v1/statuses/9/reblogged_by", json: "[]")
+		await transport.respond(to: .get, "/api/v1/statuses/9/favourited_by", json: "[]")
+		let client = MastodonClient(instance: server, transport: transport)
+		_ = try await client.rebloggedBy(statusID: "9", limit: 80)
+		_ = try await client.favouritedBy(statusID: "9")
+		let paths = await transport.requests.map(\.url.path)
+		#expect(paths == ["/api/v1/statuses/9/reblogged_by", "/api/v1/statuses/9/favourited_by"])
+	}
+}

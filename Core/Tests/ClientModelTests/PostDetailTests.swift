@@ -24,7 +24,9 @@ private func status(_ name: String) throws -> Status {
 	@Test func readsThePostPieceByPiece() throws {
 		let detail = PostDetail(status: try status("status"), in: environment())
 		#expect(detail.author == "Alice, alice")
-		#expect(detail.context == ["Replying to bob@other.example."])
+		#expect(detail.replyTo == "Replying to bob@other.example.")
+		#expect(detail.booster == nil)
+		#expect(detail.authorAccount.id == "1001")
 		#expect(detail.contentWarning == "Flashing lights")
 		#expect(detail.startsHidden)
 		#expect(detail.paragraphs == ["Our new #accessibility video is out, @bob! :wave:"])
@@ -36,13 +38,20 @@ private func status(_ name: String) throws -> Status {
 		#expect(detail.url?.absoluteString == "https://example.social/@alice/117789401372585919")
 	}
 
-	@Test func factsSayWhenWhoCanSeeItAndTheCounts() throws {
+	@Test func factsSayWhenAndWhoCanSeeIt() throws {
 		let facts = PostDetail(status: try status("status"), in: environment()).facts
-		#expect(facts.count == 4)
+		#expect(facts.count == 3)
 		#expect(facts[0].hasPrefix("Posted Dec 15, 2026"))
 		#expect(facts[1].hasPrefix("Edited Dec 15, 2026"))
 		#expect(facts[2] == "Public.")
-		#expect(facts[3] == "2 replies, 5 boosts, 11 favourites, 1 quote.")
+	}
+
+	@Test func countsAreRowsOfTheirOwn() throws {
+		let detail = PostDetail(status: try status("status"), in: environment())
+		#expect(detail.replies == "2 replies")
+		#expect(detail.boosts == PostDetail.Reaction(text: "5 boosts", count: 5))
+		#expect(detail.favourites == PostDetail.Reaction(text: "11 favourites", count: 11))
+		#expect(detail.quotes == "1 quote")
 	}
 
 	@Test func theReaderCanChooseToSeeTextAtOnce() throws {
@@ -61,7 +70,8 @@ private func status(_ name: String) throws -> Status {
 
 	@Test func aBoostSaysWhoBoostedAndShowsTheQuote() throws {
 		let detail = PostDetail(status: try status("status-boost-of-quote"), in: environment())
-		#expect(detail.context.first?.hasPrefix("Boosted by ") == true)
+		#expect(detail.booster?.hasPrefix("Boosted by ") == true)
+		#expect(detail.boosterAccount != nil)
 		#expect(detail.quote?.status != nil)
 		#expect(detail.quote?.label.hasPrefix("Quoting ") == true)
 	}
@@ -74,9 +84,13 @@ private func status(_ name: String) throws -> Status {
 		post.quotesCount = nil
 		post.editedAt = nil
 		post.visibility = .unlisted
-		let facts = PostDetail(status: post, in: environment()).facts
-		#expect(facts.count == 2)
-		#expect(facts[1] == "Unlisted.")
+		let detail = PostDetail(status: post, in: environment())
+		#expect(detail.facts.count == 2)
+		#expect(detail.facts[1] == "Unlisted.")
+		#expect(detail.replies == "No replies")
+		#expect(detail.boosts.text == "No boosts")
+		#expect(detail.favourites.text == "No favourites")
+		#expect(detail.quotes == nil)
 	}
 }
 
@@ -95,7 +109,7 @@ private final class ContextCalls: @unchecked Sendable {
 @Suite struct PostDetailModelTests {
 	@Test func loadsTheThreadOnce() async throws {
 		let calls = ContextCalls()
-		let model = PostDetailModel(status: try status("status"), loadContext: { try calls.load($0) })
+		let model = PostDetailModel(status: try status("status"), loadContext: { try calls.load($0) }, loadStatus: { _ in throw MastodonError.offline })
 		#expect(model.threadPhase == .loading)
 		await model.loadThread()
 		#expect(model.threadPhase == .loaded)
@@ -105,12 +119,45 @@ private final class ContextCalls: @unchecked Sendable {
 		#expect(calls.ids == ["117789401372585919"])
 	}
 
+	@Test func theRepliesHeadingCountsRepliesToRepliesApart() async throws {
+		var post = try status("status")
+		let context = try MastodonJSON.decoder().decode(StatusContext.self, from: TestFixtures.data("live-context"))
+		guard var reply = context.descendants.first else {
+			Issue.record("expected a reply")
+			return
+		}
+		post.id = "1"
+		reply.id = "2"
+		reply.inReplyToID = "1"
+		var deeper = reply
+		deeper.id = "3"
+		deeper.inReplyToID = "2"
+		let thread = StatusContext(ancestors: [], descendants: [reply, deeper, deeper])
+		let model = PostDetailModel(status: post, loadContext: { _ in thread }, loadStatus: { _ in throw MastodonError.offline })
+		await model.loadThread()
+		#expect(model.repliesHeading == "1 reply and 2 replies to them")
+	}
+
+	@Test func refreshingUpdatesTheCountsAndKeepsTheBoost() async throws {
+		let boost = try status("status-boost-of-quote")
+		guard var fresh = boost.reblog?.value else {
+			Issue.record("expected a boost")
+			return
+		}
+		fresh.favouritesCount = 99
+		let updated = fresh
+		let model = PostDetailModel(status: boost, loadContext: { _ in StatusContext(ancestors: [], descendants: []) }, loadStatus: { _ in updated })
+		await model.refresh()
+		#expect(model.status.reblog?.value.favouritesCount == 99)
+		#expect(model.status.id == boost.id)
+	}
+
 	@Test func aPostOutsideAnyThreadLoadsNothing() async throws {
 		var post = try status("status")
 		post.inReplyToID = nil
 		post.repliesCount = 0
 		let calls = ContextCalls()
-		let model = PostDetailModel(status: post, loadContext: { try calls.load($0) })
+		let model = PostDetailModel(status: post, loadContext: { try calls.load($0) }, loadStatus: { _ in throw MastodonError.offline })
 		#expect(model.threadPhase == .loaded)
 		await model.loadThread()
 		#expect(calls.ids.isEmpty)
@@ -119,7 +166,7 @@ private final class ContextCalls: @unchecked Sendable {
 	@Test func aFailureCanBeRetried() async throws {
 		let calls = ContextCalls()
 		calls.fail = true
-		let model = PostDetailModel(status: try status("status"), loadContext: { try calls.load($0) })
+		let model = PostDetailModel(status: try status("status"), loadContext: { try calls.load($0) }, loadStatus: { _ in throw MastodonError.offline })
 		await model.loadThread()
 		guard case .failed(let message) = model.threadPhase else {
 			Issue.record("expected a failure")
@@ -140,7 +187,7 @@ private final class ContextCalls: @unchecked Sendable {
 		shown.repliesCount = 1
 		boost.reblog = Indirect(shown)
 		let calls = ContextCalls()
-		let model = PostDetailModel(status: boost, loadContext: { try calls.load($0) })
+		let model = PostDetailModel(status: boost, loadContext: { try calls.load($0) }, loadStatus: { _ in throw MastodonError.offline })
 		await model.loadThread()
 		#expect(calls.ids == [shown.id])
 	}

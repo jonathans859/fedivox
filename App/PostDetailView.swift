@@ -1,83 +1,79 @@
 import ClientModel
 import MastodonAPI
 import SwiftUI
-import UIKit
 
 /// One post on its own screen: the text by paragraph, then attachments, poll,
-/// link preview, links, facts and the thread. Each section starts with a
+/// link preview, links, details and the thread. Each section starts with a
 /// heading, so the rotor jumps between them.
 struct PostDetailView: View {
 	@State private var model: PostDetailModel
 	@State private var revealed: Bool
-	/// A post from the thread or the quote, shown on its own screen.
-	@State private var openedPost: Status?
-	private let detail: PostDetail
+	/// The screen opened from here: a profile, a list, another post.
+	@State private var route: Route?
 	private let client: MastodonClient
 
 	@Environment(\.openURL) private var openURL
 
 	init(status: Status, client: MastodonClient) {
 		let model = PostDetailModel(status: status, client: client)
-		let detail = model.detail(settings: .default)
 		_model = State(initialValue: model)
-		_revealed = State(initialValue: !detail.startsHidden)
-		self.detail = detail
+		_revealed = State(initialValue: !model.detail(settings: .default).startsHidden)
 		self.client = client
 	}
 
 	var body: some View {
+		let detail = model.detail(settings: .default)
 		List {
-			postSection
+			postSection(detail)
 			if revealed {
-				attachmentsSection
-				pollSection
-				cardSection
-				linksSection
+				attachmentsSection(detail)
+				pollSection(detail)
+				cardSection(detail)
+				linksSection(detail)
 			}
-			factsSection
+			detailsSection(detail)
 			threadSections
 		}
 		.navigationTitle("Post")
 		.navigationBarTitleDisplayMode(.inline)
 		.toolbar {
-			if let url = detail.url {
-				ToolbarItem(placement: .topBarTrailing) {
-					Menu {
-						Button("Open in browser") { openURL(url) }
-						Button("Copy link") {
-							UIPasteboard.general.url = url
-							AccessibilityNotification.Announcement("Link copied.").post()
-						}
-					} label: {
-						Label("More", systemImage: "ellipsis.circle")
-					}
-				}
+			ToolbarItem(placement: .topBarTrailing) {
+				ShareMenu(url: detail.url)
 			}
 		}
-		.task { await model.loadThread() }
-		.navigationDestination(item: $openedPost) { status in
-			PostDetailView(status: status, client: client)
+		.task {
+			async let thread: Void = model.loadThread()
+			await model.refresh()
+			await thread
 		}
+		.routes($route, client: client)
 	}
 
 	// MARK: Sections
 
-	private var postSection: some View {
+	private func postSection(_ detail: PostDetail) -> some View {
 		Section {
-			heading(detail.author)
-			ForEach(detail.context, id: \.self) { line in
-				Text(line)
+			// The author's name opens their profile; it's also the heading
+			// the rotor jumps to.
+			Button {
+				route = .profile(id: detail.authorAccount.id, account: detail.authorAccount)
+			} label: {
+				Text(detail.author)
+					.font(.headline)
+					.frame(maxWidth: .infinity, alignment: .leading)
+			}
+			.accessibilityAddTraits(.isHeader)
+			if let booster = detail.booster, let account = detail.boosterAccount {
+				OpenRow(booster) { route = .profile(id: account.id, account: account) }
+			}
+			if let replyTo = detail.replyTo {
+				Text(replyTo)
 			}
 			if let warning = detail.contentWarning {
 				// The value says whether the text is showing, and VoiceOver
 				// speaks its change by itself.
-				Button {
-					revealed.toggle()
-				} label: {
-					Text("Content warning: \(warning)")
-						.frame(maxWidth: .infinity, alignment: .leading)
-				}
-				.accessibilityValue(revealed ? "Text shown" : "Text hidden")
+				OpenRow("Content warning: \(warning)") { revealed.toggle() }
+					.accessibilityValue(revealed ? "Text shown" : "Text hidden")
 			}
 			if revealed {
 				ForEach(Array(detail.paragraphs.enumerated()), id: \.offset) { _, paragraph in
@@ -86,12 +82,7 @@ struct PostDetailView: View {
 				}
 				if let quote = detail.quote {
 					if let quoted = quote.status {
-						Button {
-							openedPost = quoted
-						} label: {
-							Text(quote.label)
-								.frame(maxWidth: .infinity, alignment: .leading)
-						}
+						OpenRow(quote.label) { route = .post(quoted) }
 					} else {
 						Text(quote.label)
 					}
@@ -101,13 +92,13 @@ struct PostDetailView: View {
 	}
 
 	@ViewBuilder
-	private var attachmentsSection: some View {
+	private func attachmentsSection(_ detail: PostDetail) -> some View {
 		if !detail.media.isEmpty {
 			Section {
-				heading(detail.media.count == 1 ? "Attachment" : "\(detail.media.count) attachments")
+				SectionHeading(detail.media.count == 1 ? "Attachment" : "\(detail.media.count) attachments")
 				ForEach(detail.media) { attachment in
 					if let url = attachment.url {
-						Button(attachment.label) { openURL(url) }
+						OpenRow(attachment.label) { openURL(url) }
 					} else {
 						Text(attachment.label)
 					}
@@ -117,10 +108,10 @@ struct PostDetailView: View {
 	}
 
 	@ViewBuilder
-	private var pollSection: some View {
+	private func pollSection(_ detail: PostDetail) -> some View {
 		if let poll = detail.poll {
 			Section {
-				heading("Poll")
+				SectionHeading("Poll")
 				ForEach(Array(poll.options.enumerated()), id: \.offset) { _, option in
 					Text(option)
 				}
@@ -130,10 +121,10 @@ struct PostDetailView: View {
 	}
 
 	@ViewBuilder
-	private var cardSection: some View {
+	private func cardSection(_ detail: PostDetail) -> some View {
 		if let card = detail.card {
 			Section {
-				heading("Link preview")
+				SectionHeading("Link preview")
 				Button {
 					if let url = card.url { openURL(url) }
 				} label: {
@@ -152,30 +143,39 @@ struct PostDetailView: View {
 		}
 	}
 
-	/// Links, mentions and hashtags. They carry the link trait, so VoiceOver's
-	/// Links rotor moves between them.
 	@ViewBuilder
-	private var linksSection: some View {
+	private func linksSection(_ detail: PostDetail) -> some View {
 		if !detail.links.isEmpty {
 			Section {
-				heading(detail.links.count == 1 ? "Link" : "\(detail.links.count) links")
-				ForEach(Array(detail.links.enumerated()), id: \.offset) { _, link in
-					if let url = link.url {
-						Button(link.title) { openURL(url) }
-							.accessibilityAddTraits(.isLink)
-							.accessibilityRemoveTraits(.isButton)
-					}
-				}
+				SectionHeading(detail.links.count == 1 ? "Link" : "\(detail.links.count) links")
+				LinkRows(links: detail.links, mentions: detail.mentions) { route = $0 }
 			}
 		}
 	}
 
-	private var factsSection: some View {
+	/// When, who can see it, and the counts. Boosts and favourites open the
+	/// list of who did it.
+	private func detailsSection(_ detail: PostDetail) -> some View {
 		Section {
-			heading("Details")
+			SectionHeading("Details")
 			ForEach(detail.facts, id: \.self) { fact in
 				Text(fact)
 			}
+			Text(detail.replies)
+			reactionRow(detail.boosts, route: .boostedBy(statusID: model.status.displayed.id))
+			reactionRow(detail.favourites, route: .favouritedBy(statusID: model.status.displayed.id))
+			if let quotes = detail.quotes {
+				Text(quotes)
+			}
+		}
+	}
+
+	@ViewBuilder
+	private func reactionRow(_ reaction: PostDetail.Reaction, route target: Route) -> some View {
+		if reaction.count > 0 {
+			OpenRow(reaction.text) { route = target }
+		} else {
+			Text(reaction.text)
 		}
 	}
 
@@ -183,7 +183,7 @@ struct PostDetailView: View {
 	private var threadSections: some View {
 		if !model.ancestors.isEmpty {
 			Section {
-				heading("Earlier in the thread")
+				SectionHeading("Earlier in the thread")
 				threadRows(model.ancestors)
 			}
 		}
@@ -203,7 +203,7 @@ struct PostDetailView: View {
 		case .loaded:
 			if !model.descendants.isEmpty {
 				Section {
-					heading(model.descendants.count == 1 ? "1 reply" : "\(model.descendants.count) replies")
+					SectionHeading(model.repliesHeading)
 					threadRows(model.descendants)
 				}
 			}
@@ -213,16 +213,8 @@ struct PostDetailView: View {
 	private func threadRows(_ statuses: [Status]) -> some View {
 		ForEach(statuses, id: \.id) { status in
 			StatusRow(status: status, label: model.label(for: status, templates: .default, settings: .default)) {
-				openedPost = status
+				route = $0
 			}
 		}
-	}
-
-	/// A section title as the section's first row: the rotor's Headings reach
-	/// it, and it keeps full contrast, which grouped-list headers don't.
-	private func heading(_ text: String) -> some View {
-		Text(text)
-			.font(.headline)
-			.accessibilityAddTraits(.isHeader)
 	}
 }

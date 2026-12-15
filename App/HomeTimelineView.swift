@@ -18,8 +18,8 @@ struct HomeTimelineView: View {
 	/// screen shows isn't what the person chose to read.
 	@State private var isRepositioning = false
 	@AccessibilityFocusState private var focusedPost: String?
-	/// The post shown on its own screen.
-	@State private var openedPost: Status?
+	/// The screen opened from a post: the post itself, a profile.
+	@State private var route: Route?
 	private let client: MastodonClient
 	@Environment(\.scenePhase) private var scenePhase
 	@Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
@@ -57,9 +57,7 @@ struct HomeTimelineView: View {
 				}
 			}
 			.task { await timeline.loadIfNeeded() }
-			.navigationDestination(item: $openedPost) { status in
-				PostDetailView(status: status, client: client)
-			}
+			.routes($route, client: client)
 			.onChange(of: timeline.announcement) { _, announcement in
 				// Newer posts go above the reading position, out of sight, and
 				// a failed refresh changes nothing on screen: say what happened.
@@ -102,7 +100,7 @@ struct HomeTimelineView: View {
 			List {
 				ForEach(timeline.statuses, id: \.id) { status in
 					StatusRow(status: status, label: timeline.label(for: status, templates: .default, settings: .default)) {
-						openedPost = status
+						route = $0
 					}
 						.id(status.id)
 						.accessibilityFocused($focusedPost, equals: status.id)

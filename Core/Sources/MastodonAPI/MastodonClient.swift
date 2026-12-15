@@ -63,6 +63,31 @@ public struct MastodonClient: Sendable {
 		try await get("/api/v1/statuses/\(Self.pathComponent(id))/context")
 	}
 
+	public func account(id: String) async throws -> Account {
+		try await get("/api/v1/accounts/\(Self.pathComponent(id))")
+	}
+
+	/// A page of someone's posts and boosts, newest first, paged like the home
+	/// timeline. Without replies unless asked, as on their profile page.
+	public func accountStatuses(id: String, limit: Int? = nil, maxID: String? = nil, minID: String? = nil, excludeReplies: Bool = true) async throws -> Page<Status> {
+		var query = limitQuery(limit)
+		if let maxID { query.append(URLQueryItem(name: "max_id", value: maxID)) }
+		if let minID { query.append(URLQueryItem(name: "min_id", value: minID)) }
+		if excludeReplies { query.append(URLQueryItem(name: "exclude_replies", value: "true")) }
+		return try await page(url(for: "/api/v1/accounts/\(Self.pathComponent(id))/statuses", query: query))
+	}
+
+	/// Who boosted a post. Only the Link header pages this list: its ids
+	/// aren't account ids.
+	public func rebloggedBy(statusID: String, limit: Int? = nil) async throws -> Page<Account> {
+		try await page(url(for: "/api/v1/statuses/\(Self.pathComponent(statusID))/reblogged_by", query: limitQuery(limit)))
+	}
+
+	/// Who favourited a post, paged like `rebloggedBy`.
+	public func favouritedBy(statusID: String, limit: Int? = nil) async throws -> Page<Account> {
+		try await page(url(for: "/api/v1/statuses/\(Self.pathComponent(statusID))/favourited_by", query: limitQuery(limit)))
+	}
+
 	/// Another page of any list, from a cursor of an earlier page.
 	public func page<Element: Decodable & Sendable>(_ cursor: PageCursor<Element>) async throws -> Page<Element> {
 		try await page(cursor.url)

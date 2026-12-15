@@ -7,9 +7,15 @@ import Observation
 public struct PostDetail: Sendable, Hashable {
 	/// "Alice Example, alice@example.social".
 	public var author: String
-	/// "Boosted by Bob.", "Replying to carol@example.social.": who else is
-	/// involved, before the text.
-	public var context: [String]
+	/// Opens with the author's name.
+	public var authorAccount: Account
+	/// "Boosted by Bob.", for a boost.
+	public var booster: String?
+	public var boosterAccount: Account?
+	/// "Replying to carol@example.social.", for a reply.
+	public var replyTo: String?
+	/// Who the post mentions, to open a mention's profile.
+	public var mentions: [Mention]
 	/// The content warning, when there is one.
 	public var contentWarning: String?
 	/// Whether the text starts hidden behind the warning (the reader's
@@ -23,8 +29,15 @@ public struct PostDetail: Sendable, Hashable {
 	public var card: Card?
 	/// Links, mentions and hashtags in the text, in reading order.
 	public var links: [PostText.Link]
-	/// When, who can see it, how many replies, boosts and favourites.
+	/// When it was posted and edited, and who can see it.
 	public var facts: [String]
+	/// "2 replies", "No replies".
+	public var replies: String
+	/// "5 boosts", "No boosts"; the list of who boosted opens from it.
+	public var boosts: Reaction
+	public var favourites: Reaction
+	/// "1 quote", or nothing when there are none.
+	public var quotes: String?
 	/// The post's page on its own server.
 	public var url: URL?
 
@@ -49,6 +62,11 @@ public struct PostDetail: Sendable, Hashable {
 		public var summary: String
 	}
 
+	public struct Reaction: Sendable, Hashable {
+		public var text: String
+		public var count: Int
+	}
+
 	public struct Card: Sendable, Hashable {
 		/// "Timeline tour, Video Example".
 		public var title: String
@@ -61,19 +79,21 @@ public struct PostDetail: Sendable, Hashable {
 		let settings = environment.settings
 		let name = SpokenText.name(shown.account.displayName, username: shown.account.username, emoji: settings.emojiInNames)
 		author = name == shown.account.acct ? name : "\(name), \(shown.account.acct)"
+		authorAccount = shown.account
+		mentions = shown.mentions
 
-		context = []
 		if status.reblog != nil {
-			let booster = SpokenText.name(status.account.displayName, username: status.account.username, emoji: settings.emojiInNames)
-			context.append("Boosted by \(booster).")
+			let boosterName = SpokenText.name(status.account.displayName, username: status.account.username, emoji: settings.emojiInNames)
+			booster = "Boosted by \(boosterName)."
+			boosterAccount = status.account
 		}
 		if let accountID = shown.inReplyToAccountID {
 			if accountID == shown.account.id {
-				context.append("Replying to themselves.")
+				replyTo = "Replying to themselves."
 			} else if let mention = shown.mentions.first(where: { $0.id == accountID }) {
-				context.append("Replying to \(mention.acct).")
+				replyTo = "Replying to \(mention.acct)."
 			} else {
-				context.append("A reply.")
+				replyTo = "A reply."
 			}
 		}
 
@@ -130,14 +150,11 @@ public struct PostDetail: Sendable, Hashable {
 		}
 		let visibility = PostVariables.visibility(shown.visibility)
 		facts.append(visibility.isEmpty ? "Public." : Self.capitalisedSentence(visibility))
-		let counts = [
-			PostVariables.countText(shown.repliesCount, "reply", "replies"),
-			PostVariables.countText(shown.reblogsCount, "boost"),
-			PostVariables.countText(shown.favouritesCount, "favourite"),
-			PostVariables.countText(shown.quotesCount ?? 0, "quote"),
-		].filter { !$0.isEmpty }
-		if !counts.isEmpty {
-			facts.append(Self.capitalisedSentence(counts.joined(separator: ", ")))
+		replies = shown.repliesCount > 0 ? SpokenText.count(shown.repliesCount, "reply", "replies") : "No replies"
+		boosts = Reaction(text: shown.reblogsCount > 0 ? SpokenText.count(shown.reblogsCount, "boost") : "No boosts", count: shown.reblogsCount)
+		favourites = Reaction(text: shown.favouritesCount > 0 ? SpokenText.count(shown.favouritesCount, "favourite") : "No favourites", count: shown.favouritesCount)
+		if let count = shown.quotesCount, count > 0 {
+			quotes = SpokenText.count(count, "quote")
 		}
 		url = shown.url ?? URL(string: shown.uri)
 	}
@@ -159,8 +176,9 @@ public final class PostDetailModel {
 		case failed(String)
 	}
 
-	/// The post as opened, a boost included.
-	public let status: Status
+	/// The post as opened, a boost included, refreshed with the thread so
+	/// the counts are current.
+	public private(set) var status: Status
 	/// The posts it replies to, oldest first.
 	public private(set) var ancestors: [Status] = []
 	/// Replies to it and to those replies, in thread order.
@@ -171,11 +189,18 @@ public final class PostDetailModel {
 
 	private var threadLoaded = false
 	private let loadContext: @Sendable (String) async throws -> StatusContext
+	private let loadStatus: @Sendable (String) async throws -> Status
 	private let clock: @Sendable () -> Date
 
-	public init(status: Status, loadContext: @escaping @Sendable (String) async throws -> StatusContext, clock: @escaping @Sendable () -> Date = { Date() }) {
+	public init(
+		status: Status,
+		loadContext: @escaping @Sendable (String) async throws -> StatusContext,
+		loadStatus: @escaping @Sendable (String) async throws -> Status,
+		clock: @escaping @Sendable () -> Date = { Date() }
+	) {
 		self.status = status
 		self.loadContext = loadContext
+		self.loadStatus = loadStatus
 		self.clock = clock
 		now = clock()
 		// A post that's no reply and has no replies has no thread to load.
@@ -184,7 +209,30 @@ public final class PostDetailModel {
 	}
 
 	public convenience init(status: Status, client: MastodonClient) {
-		self.init(status: status, loadContext: { try await client.context(ofStatus: $0) })
+		self.init(status: status, loadContext: { try await client.context(ofStatus: $0) }, loadStatus: { try await client.status(id: $0) })
+	}
+
+	/// "2 replies", or "2 replies and 3 replies to them" when the thread goes
+	/// deeper, so the heading matches the posts listed under it.
+	public var repliesHeading: String {
+		let id = status.displayed.id
+		let direct = descendants.filter { $0.inReplyToID == id }.count
+		let deeper = descendants.count - direct
+		let first = SpokenText.count(direct, "reply", "replies")
+		guard deeper > 0 else { return first }
+		return "\(first) and \(SpokenText.count(deeper, "reply to them", "replies to them"))"
+	}
+
+	/// Fetches the post again for current counts. A failure keeps what's
+	/// shown: the post itself is already on screen.
+	public func refresh() async {
+		guard let fresh = try? await loadStatus(status.displayed.id) else { return }
+		if let boosted = status.reblog?.value, boosted.id == fresh.id {
+			status.reblog = Indirect(fresh)
+		} else {
+			status = fresh
+		}
+		now = clock()
 	}
 
 	public func detail(settings: TextSettings) -> PostDetail {

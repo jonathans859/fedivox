@@ -9,7 +9,8 @@ import UIKit
 struct StatusRow: View {
 	let status: Status
 	let label: String
-	let open: () -> Void
+	/// Opens another screen: the post, a profile.
+	let navigate: (Route) -> Void
 
 	@Environment(\.openURL) private var openURL
 	@Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
@@ -20,13 +21,13 @@ struct StatusRow: View {
 			.font(.body)
 			.frame(maxWidth: .infinity, alignment: .leading)
 			.contentShape(Rectangle())
-			.onTapGesture(perform: open)
+			.onTapGesture { navigate(.post(status)) }
 			.accessibilityElement(children: .ignore)
 			.accessibilityLabel(label)
-			.accessibilityAction(.default, open)
+			.accessibilityAction(.default) { navigate(.post(status)) }
 			// Named actions are the only VoiceOver path. They're listed in
-			// reverse order of declaration, so this reads: Open links, Open in
-			// browser, Copy link.
+			// reverse order of declaration, so this reads: View profile, View
+			// booster's profile, Open links, Open in browser, Copy link.
 			.accessibilityActions {
 				if let url = postURL {
 					Button("Copy link") { copy(url) }
@@ -35,11 +36,19 @@ struct StatusRow: View {
 				if !links.isEmpty {
 					Button("Open links") { showingLinks = true }
 				}
+				if status.reblog != nil {
+					Button("View booster's profile") { navigate(.profile(id: status.account.id, account: status.account)) }
+				}
+				Button("View profile") { openAuthor() }
 			}
 			// The same actions for touch, in reading order. Empty while
 			// VoiceOver runs, or every action would be listed twice.
 			.contextMenu {
 				if !voiceOverEnabled {
+					Button("View profile") { openAuthor() }
+					if status.reblog != nil {
+						Button("View booster's profile") { navigate(.profile(id: status.account.id, account: status.account)) }
+					}
 					if !links.isEmpty {
 						Button("Open links") { showingLinks = true }
 					}
@@ -56,6 +65,11 @@ struct StatusRow: View {
 					}
 				}
 			}
+	}
+
+	private func openAuthor() {
+		let author = status.displayed.account
+		navigate(.profile(id: author.id, account: author))
 	}
 
 	/// The post's page on its own server.
