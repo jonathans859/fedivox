@@ -18,6 +18,8 @@ struct HomeTimelineView: View {
 	/// screen shows isn't what the person chose to read.
 	@State private var isRepositioning = false
 	@State private var showingSettings = false
+	/// The post a screen was opened from, to return to.
+	@State private var openedFrom: String?
 	@AccessibilityFocusState private var focusedPost: String?
 	/// The screen opened from a post: the post itself, a profile.
 	@State private var route: Route?
@@ -124,6 +126,7 @@ struct HomeTimelineView: View {
 						label: timeline.label(for: status, templates: .default, settings: .default),
 						summary: timeline.summary(for: status, settings: .default)
 					) {
+						openedFrom = status.id
 						route = $0
 					}
 						.id(status.id)
@@ -139,6 +142,18 @@ struct HomeTimelineView: View {
 				footer
 			}
 			.listStyle(.plain)
+			.onChange(of: route) { _, route in
+				// Back from a post: put it on screen again, and VoiceOver on
+				// it, once the back animation is over.
+				guard route == nil, let id = openedFrom else { return }
+				Task {
+					try? await Task.sleep(for: .milliseconds(400))
+					proxy.scrollTo(id)
+					if voiceOverEnabled {
+						focusedPost = id
+					}
+				}
+			}
 			.refreshable {
 				// Only the loading happens while the spinner shows. Moving back
 				// to the reading position waits until it has gone: scrolling

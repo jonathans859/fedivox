@@ -244,7 +244,10 @@ struct StatusRow: View {
 	/// What activating the post opens: in a thread its details, elsewhere
 	/// what the setting says.
 	private var opens: Route {
-		if inThread || settings?.postActivation == .details {
+		if inThread {
+			return .post(status, fromThread: true)
+		}
+		if settings?.postActivation == .details {
 			return .post(status)
 		}
 		return .thread(status)

@@ -4,8 +4,9 @@ import SwiftUI
 
 /// A screen that can be opened from a post, a profile or a list.
 enum Route: Hashable {
-	/// The post's details on their own.
-	case post(Status)
+	/// The post's details on their own; `fromThread` when opened from its
+	/// thread, which then isn't offered again.
+	case post(Status, fromThread: Bool = false)
 	/// The post in its thread.
 	case thread(Status)
 	case profile(ProfileTarget)
@@ -22,8 +23,8 @@ struct RouteDestination: View {
 
 	var body: some View {
 		switch route {
-		case .post(let status):
-			PostDetailView(status: status, client: client)
+		case .post(let status, let fromThread):
+			PostDetailView(status: status, client: client, offersThread: !fromThread)
 		case .thread(let status):
 			ThreadView(status: status, client: client)
 		case .profile(let target):

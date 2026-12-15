@@ -13,16 +13,19 @@ struct PostDetailView: View {
 	/// The screen opened from here: a profile, a list, another post.
 	@State private var route: Route?
 	private let client: MastodonClient
+	/// False when opened from the post's own thread.
+	private let offersThread: Bool
 
 	@Environment(Interactions.self) private var interactions: Interactions?
 	@Environment(\.compose) private var compose
 	@Environment(\.openURL) private var openURL
 
-	init(status: Status, client: MastodonClient) {
+	init(status: Status, client: MastodonClient, offersThread: Bool = true) {
 		let model = PostDetailModel(status: status, client: client)
 		_model = State(initialValue: model)
 		_revealed = State(initialValue: !model.detail(settings: .default).startsHidden)
 		self.client = client
+		self.offersThread = offersThread
 	}
 
 	var body: some View {
@@ -35,6 +38,15 @@ struct PostDetailView: View {
 		.navigationTitle("Post details")
 		.navigationBarTitleDisplayMode(.inline)
 		.toolbar {
+			if offersThread {
+				ToolbarItem(placement: .topBarTrailing) {
+					Button {
+						route = .thread(model.status)
+					} label: {
+						Label("View thread", systemImage: "text.bubble")
+					}
+				}
+			}
 			ToolbarItem(placement: .topBarTrailing) {
 				ShareMenu(url: detail.url)
 			}
