@@ -21,6 +21,7 @@ struct HomeTimelineView: View {
 	/// The screen opened from a post: the post itself, a profile.
 	@State private var route: Route?
 	private let client: MastodonClient
+	@Environment(\.compose) private var compose
 	@Environment(\.scenePhase) private var scenePhase
 	@Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 
@@ -39,6 +40,14 @@ struct HomeTimelineView: View {
 		content
 			.navigationTitle("Home")
 			.toolbar {
+				ToolbarItem(placement: .topBarTrailing) {
+					Button {
+						compose?()
+					} label: {
+						Label("New post", systemImage: "square.and.pencil")
+					}
+					.keyboardShortcut("n", modifiers: .command)
+				}
 				ToolbarItem(placement: .topBarTrailing) {
 					Menu {
 						Button("Sign out of \(account.handle)", role: .destructive) {

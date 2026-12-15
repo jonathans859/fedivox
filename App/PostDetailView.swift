@@ -14,6 +14,7 @@ struct PostDetailView: View {
 	private let client: MastodonClient
 
 	@Environment(Interactions.self) private var interactions: Interactions?
+	@Environment(\.compose) private var compose
 	@Environment(\.openURL) private var openURL
 
 	init(status: Status, client: MastodonClient) {
@@ -251,6 +252,20 @@ struct PostDetailView: View {
 	private var actionsBar: some View {
 		if let interactions {
 			HStack(spacing: 0) {
+				if let compose {
+					Button { compose(replyingTo: model.status) } label: {
+						VStack(spacing: 4) {
+							Image(systemName: "arrowshape.turn.up.left")
+							Text("Reply")
+						}
+						.frame(maxWidth: .infinity, minHeight: 44)
+						.contentShape(Rectangle())
+					}
+					.buttonStyle(.plain)
+					.accessibilityElement(children: .ignore)
+					.accessibilityLabel("Reply")
+					.accessibilityAddTraits(.isButton)
+				}
 				if Interactions.canBoost(model.status) {
 					actionToggle(.boost, in: interactions, title: "Boost", systemImage: "arrow.2.squarepath", onImage: "arrow.2.squarepath", tint: .green)
 				}

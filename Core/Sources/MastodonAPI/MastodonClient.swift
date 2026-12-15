@@ -123,6 +123,12 @@ public struct MastodonClient: Sendable {
 		try await postForm("/api/v1/statuses/\(Self.pathComponent(statusID))/\(action.rawValue)", fields: [])
 	}
 
+	/// Publishes a post or a reply. The key makes a retry after a lost answer
+	/// safe: the server publishes one post per key.
+	public func publish(_ post: NewPost, idempotencyKey: String) async throws -> Status {
+		try await postForm("/api/v1/statuses", fields: post.formFields, headers: ["Idempotency-Key": idempotencyKey])
+	}
+
 	/// Another page of any list, from a cursor of an earlier page.
 	public func page<Element: Decodable & Sendable>(_ cursor: PageCursor<Element>) async throws -> Page<Element> {
 		try await page(cursor.url)
@@ -135,11 +141,13 @@ public struct MastodonClient: Sendable {
 		return try decode(T.self, from: response)
 	}
 
-	func postForm<T: Decodable>(_ path: String, fields: [(String, String)]) async throws -> T {
+	func postForm<T: Decodable>(_ path: String, fields: [(String, String)], headers: HTTPHeaders = [:]) async throws -> T {
+		var headers = headers
+		headers["Content-Type"] = "application/x-www-form-urlencoded"
 		let request = HTTPRequest(
 			method: .post,
 			url: url(for: path),
-			headers: ["Content-Type": "application/x-www-form-urlencoded"],
+			headers: headers,
 			body: FormBody.encode(fields)
 		)
 		return try decode(T.self, from: await send(request))

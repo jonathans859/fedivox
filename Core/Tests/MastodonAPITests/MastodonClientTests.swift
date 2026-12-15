@@ -362,3 +362,16 @@ private final class Rejections: @unchecked Sendable {
 		#expect(request.url.path == "/api/v1/statuses/42/favourite")
 	}
 }
+
+@Suite struct PublishTests {
+	@Test func sendsTheReplyWithItsKey() async throws {
+		let fake = FakeTransport()
+		await fake.respond(to: .post, "/api/v1/statuses", json: try TestFixtures.text("status", extension: "json"))
+		let client = MastodonClient(instance: URL(string: "https://home.example")!, accessToken: "secret", transport: fake)
+		_ = try await client.publish(NewPost(text: "Hi & bye", inReplyToID: "7", visibility: .private, spoilerText: "CW", language: "en"), idempotencyKey: "key-1")
+		let request = try #require(await fake.requests.first)
+		#expect(request.headers["Idempotency-Key"] == "key-1")
+		let body = String(decoding: request.body ?? Data(), as: UTF8.self)
+		#expect(body == "status=Hi%20%26%20bye&visibility=private&in_reply_to_id=7&spoiler_text=CW&language=en")
+	}
+}

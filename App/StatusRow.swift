@@ -16,6 +16,7 @@ struct StatusRow: View {
 	let navigate: (Route) -> Void
 
 	@Environment(Interactions.self) private var interactions: Interactions?
+	@Environment(\.compose) private var compose
 	@Environment(\.openURL) private var openURL
 	@Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 	@Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -33,8 +34,9 @@ struct StatusRow: View {
 			.accessibilityIdentifier("post")
 			.accessibilityAction(.default) { navigate(.post(status)) }
 			// Named actions are the only VoiceOver path. They're listed in
-			// reverse order of declaration, so this reads: Boost, Favourite,
-			// Bookmark, View profile, Open links, Open in browser, Copy link.
+			// reverse order of declaration, so this reads: Reply, Boost,
+			// Favourite, Bookmark, View profile, Open links, Open in browser,
+			// Copy link.
 			.accessibilityActions {
 				if let url = postURL {
 					Button("Copy link") { copy(url) }
@@ -51,11 +53,17 @@ struct StatusRow: View {
 						Button(Interaction.boost.actionName(isOn: interactions.isOn(.boost, for: status))) { act(.boost) }
 					}
 				}
+				if let compose {
+					Button("Reply") { compose(replyingTo: status) }
+				}
 			}
 			// The same actions for touch, in reading order. Empty while
 			// VoiceOver runs, or every action would be listed twice.
 			.contextMenu {
 				if !voiceOverEnabled {
+					if let compose {
+						Button("Reply") { compose(replyingTo: status) }
+					}
 					if let interactions {
 						if Interactions.canBoost(status) {
 							Button(Interaction.boost.actionName(isOn: interactions.isOn(.boost, for: status))) { act(.boost) }
@@ -173,7 +181,13 @@ struct StatusRow: View {
 	private var counts: some View {
 		let shown = interactions?.applied(to: status).displayed ?? status.displayed
 		return HStack(spacing: 28) {
-			count(shown.repliesCount, systemImage: "bubble.left")
+			Button { compose?(replyingTo: status) } label: {
+				count(shown.repliesCount, systemImage: "bubble.left")
+					.frame(minHeight: 32)
+					.contentShape(Rectangle())
+			}
+			.buttonStyle(.borderless)
+			.disabled(compose == nil)
 			if Interactions.canBoost(status) {
 				countButton(.boost, count: shown.reblogsCount, isOn: shown.reblogged ?? false, systemImage: "arrow.2.squarepath", onImage: "arrow.2.squarepath", tint: .green)
 			} else {

@@ -4,6 +4,7 @@ import SwiftUI
 /// Sign-in until an account exists, then the home timeline.
 struct RootView: View {
 	let services: AppServices
+	@State private var composing: ComposeRequest?
 
 	var body: some View {
 		NavigationStack {
@@ -23,5 +24,16 @@ struct RootView: View {
 			}
 		}
 		.environment(services.accounts.current.map { services.interactions(for: $0) })
+		.environment(\.compose, services.accounts.current == nil ? nil : ComposeAction { composing = ComposeRequest(replyTo: $0) })
+		.sheet(item: $composing) { request in
+			if let account = services.accounts.current {
+				ComposeView(model: ComposeModel(
+					replyingTo: request.replyTo,
+					ownAcct: account.username,
+					client: account.client(transport: services.transport, userAgent: services.userAgent)
+				))
+				.environment(services.interactions(for: account))
+			}
+		}
 	}
 }
