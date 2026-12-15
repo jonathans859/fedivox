@@ -17,17 +17,48 @@ public final class ComposeModel {
 	public struct Services: Sendable {
 		public var publish: @Sendable (NewPost, String) async throws -> Status
 		public var limits: @Sendable () async throws -> Instance
+		/// Uploads a picture with its description; answers its media id.
+		public var upload: @Sendable (FileUpload, String?) async throws -> String
+		/// Changes an uploaded picture's description.
+		public var describe: @Sendable (_ id: String, _ description: String) async throws -> Void
 
-		public init(publish: @escaping @Sendable (NewPost, String) async throws -> Status, limits: @escaping @Sendable () async throws -> Instance) {
+		public init(
+			publish: @escaping @Sendable (NewPost, String) async throws -> Status,
+			limits: @escaping @Sendable () async throws -> Instance,
+			upload: @escaping @Sendable (FileUpload, String?) async throws -> String = { _, _ in throw MastodonError.offline },
+			describe: @escaping @Sendable (_ id: String, _ description: String) async throws -> Void = { _, _ in throw MastodonError.offline }
+		) {
 			self.publish = publish
 			self.limits = limits
+			self.upload = upload
+			self.describe = describe
 		}
 
 		public static func live(_ client: MastodonClient) -> Services {
 			Services(
 				publish: { try await client.publish($0, idempotencyKey: $1) },
-				limits: { try await client.instanceInfo() }
+				limits: { try await client.instanceInfo() },
+				upload: { try await client.uploadMedia($0, description: $1).id },
+				describe: { try await client.describeMedia(id: $0, description: $1) }
 			)
+		}
+	}
+
+	/// A picture to post, with its description. Uploaded when the post is
+	/// sent, so a post that's discarded leaves nothing behind.
+	public struct Attachment: Identifiable, Sendable, Hashable {
+		public let id: Int
+		public var file: FileUpload
+		public var description: String
+		/// Set once uploaded, with the description it went up with.
+		var uploaded: (id: String, description: String)?
+
+		public static func == (a: Attachment, b: Attachment) -> Bool {
+			a.id == b.id && a.file == b.file && a.description == b.description && a.uploaded?.id == b.uploaded?.id && a.uploaded?.description == b.uploaded?.description
+		}
+
+		public func hash(into hasher: inout Hasher) {
+			hasher.combine(id)
 		}
 	}
 
@@ -41,6 +72,14 @@ public final class ComposeModel {
 	public private(set) var phase = Phase.editing
 	public private(set) var maxCharacters = 500
 	private var charactersPerURL = 23
+	/// Pictures, in the order they're posted.
+	public var attachments: [Attachment] = []
+	public private(set) var maxAttachments = 4
+	/// How long a picture's description may be.
+	public private(set) var descriptionLimit = 1500
+	/// "Uploading picture 1 of 2." while sending.
+	public private(set) var progress: String?
+	private var nextAttachmentID = 0
 
 	@ObservationIgnored private let services: Services
 	/// One per post, so sending again after a lost answer can't post twice.
@@ -100,18 +139,89 @@ public final class ComposeModel {
 	}
 
 	public var canSend: Bool {
-		phase != .sending && remaining >= 0 && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+		phase != .sending && remaining >= 0 && invalidReason == nil
+			&& (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty)
 	}
 
-	/// The server's own limits; 500 and 23 until they arrive.
+	/// Why it can't be sent as it is, besides length, as a sentence.
+	public var invalidReason: String? {
+		for (index, attachment) in attachments.enumerated() where attachment.description.count > descriptionLimit {
+			return "The description of picture \(index + 1) is \((attachment.description.count - descriptionLimit).formatted()) characters too long."
+		}
+		return nil
+	}
+
+	public var canAddAttachment: Bool {
+		attachments.count < maxAttachments && phase != .sending
+	}
+
+	/// How many more pictures fit.
+	public var attachmentsLeft: Int {
+		max(0, maxAttachments - attachments.count)
+	}
+
+	/// Adds a picture, if there's room.
+	public func attach(_ file: FileUpload) {
+		guard canAddAttachment else { return }
+		attachments.append(Attachment(id: nextAttachmentID, file: file, description: ""))
+		nextAttachmentID += 1
+	}
+
+	public func removeAttachment(_ id: Int) {
+		attachments.removeAll { $0.id == id }
+	}
+
+	/// Moves a picture up (-1) or down (+1). Answers its new position,
+	/// counted from 1, or nil when it can't move that way.
+	@discardableResult
+	public func moveAttachment(_ id: Int, by offset: Int) -> Int? {
+		guard let index = attachments.firstIndex(where: { $0.id == id }), attachments.indices.contains(index + offset) else { return nil }
+		attachments.swapAt(index, index + offset)
+		return index + offset + 1
+	}
+
+	/// The server's own limits; 500, 23, 4 pictures and 1,500 characters of
+	/// description until they arrive.
 	public func loadLimits() async {
-		guard let statuses = try? await services.limits().configuration?.statuses else { return }
-		if let max = statuses.maxCharacters, max > 0 {
-			maxCharacters = max
+		guard let configuration = try? await services.limits().configuration else { return }
+		if let statuses = configuration.statuses {
+			if let max = statuses.maxCharacters, max > 0 {
+				maxCharacters = max
+			}
+			if let perURL = statuses.charactersReservedPerURL, perURL > 0 {
+				charactersPerURL = perURL
+			}
+			if let pictures = statuses.maxMediaAttachments, pictures > 0 {
+				maxAttachments = pictures
+			}
 		}
-		if let perURL = statuses.charactersReservedPerURL, perURL > 0 {
-			charactersPerURL = perURL
+		if let limit = configuration.mediaAttachments?.descriptionLimit, limit > 0 {
+			descriptionLimit = limit
 		}
+	}
+
+	/// Uploads what isn't uploaded yet, and descriptions changed since.
+	/// Answers the media ids in order.
+	private func uploadAttachments() async throws -> [String] {
+		var ids: [String] = []
+		for index in attachments.indices {
+			let attachment = attachments[index]
+			let description = attachment.description.trimmingCharacters(in: .whitespacesAndNewlines)
+			if let uploaded = attachment.uploaded {
+				if uploaded.description != description {
+					try await services.describe(uploaded.id, description)
+					attachments[index].uploaded = (uploaded.id, description)
+				}
+				ids.append(uploaded.id)
+				continue
+			}
+			progress = attachments.count == 1 ? "Uploading the picture." : "Uploading picture \(index + 1) of \(attachments.count)."
+			let id = try await services.upload(attachment.file, description.isEmpty ? nil : description)
+			attachments[index].uploaded = (id, description)
+			ids.append(id)
+		}
+		progress = nil
+		return ids
 	}
 
 	/// Publishes it. Returns the post on success; on failure `phase` says why.
@@ -119,14 +229,17 @@ public final class ComposeModel {
 	public func send() async -> Status? {
 		guard canSend else { return nil }
 		phase = .sending
-		let post = NewPost(
-			text: text,
-			inReplyToID: replyTo?.id,
-			visibility: visibility,
-			spoilerText: hasContentWarning ? contentWarning : "",
-			language: language
-		)
+		defer { progress = nil }
 		do {
+			let mediaIDs = try await uploadAttachments()
+			let post = NewPost(
+				text: text,
+				inReplyToID: replyTo?.id,
+				visibility: visibility,
+				spoilerText: hasContentWarning ? contentWarning : "",
+				language: language,
+				mediaIDs: mediaIDs
+			)
 			let status = try await services.publish(post, idempotencyKey)
 			phase = .sent(status)
 			return status

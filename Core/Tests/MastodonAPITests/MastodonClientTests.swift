@@ -379,6 +379,49 @@ private func timelineJSON() throws -> String {
 		#expect(results.hashtags.isEmpty)
 	}
 
+	@Test func multipartBodiesAreWellFormed() {
+		let form = MultipartForm(
+			fields: [("description", "A cat")],
+			files: [(name: "file", file: FileUpload(data: Data("JPEG".utf8), filename: "a\"b.jpg", mimeType: "image/jpeg"))],
+			boundary: "XYZ"
+		)
+		let body = String(decoding: form.body, as: UTF8.self)
+		#expect(body == "--XYZ\r\nContent-Disposition: form-data; name=\"description\"\r\n\r\nA cat\r\n--XYZ\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a_b.jpg\"\r\nContent-Type: image/jpeg\r\n\r\nJPEG\r\n--XYZ--\r\n")
+		#expect(form.contentType == "multipart/form-data; boundary=XYZ")
+	}
+
+	@Test func uploadsMediaAndWaitsForProcessing() async throws {
+		let transport = FakeTransport()
+		await transport.respond(to: .post, "/api/v2/media", json: #"{"id":"m1","type":"image","url":null}"#, status: 202)
+		await transport.respond(to: .get, "/api/v1/media/m1", json: #"{"id":"m1","type":"image","url":"https://home.example/m1.jpg"}"#)
+		let client = MastodonClient(instance: server, transport: transport)
+		let file = FileUpload(data: Data([1]), filename: "p.jpg", mimeType: "image/jpeg")
+		let attachment = try await client.uploadMedia(file, description: "A cat", pollInterval: .milliseconds(1))
+		#expect(attachment.url != nil)
+		let requests = await transport.requests
+		#expect(requests.map(\.url.path) == ["/api/v2/media", "/api/v1/media/m1"])
+		#expect(requests[0].headers["Content-Type"]?.hasPrefix("multipart/form-data; boundary=") == true)
+	}
+
+	@Test func postsCarryTheirMedia() {
+		let post = NewPost(text: "Hi", mediaIDs: ["1", "2"])
+		#expect(post.formFields.filter { $0.0 == "media_ids[]" }.map(\.1) == ["1", "2"])
+	}
+
+	@Test func aNewProfilePictureGoesAsMultipart() async throws {
+		let transport = FakeTransport()
+		await transport.respond(to: .patch, "/api/v1/accounts/update_credentials", json: try TestFixtures.text("live-verify-credentials", extension: "json"))
+		var update = ProfileUpdate(displayName: "A", note: "", fields: [], locked: false, bot: false, discoverable: false)
+		update.avatar = FileUpload(data: Data([1]), filename: "avatar.jpg", mimeType: "image/jpeg")
+		update.avatarDescription = "Me"
+		_ = try await MastodonClient(instance: server, transport: transport).updateProfile(update)
+		let request = try #require(await transport.requests.first)
+		#expect(request.headers["Content-Type"]?.hasPrefix("multipart/form-data") == true)
+		let body = String(decoding: request.body ?? Data(), as: UTF8.self)
+		#expect(body.contains("name=\"avatar\"; filename=\"avatar.jpg\""))
+		#expect(body.contains("name=\"avatar_description\"\r\n\r\nMe\r\n"))
+	}
+
 	@Test func readsFollowersAndFollowing() async throws {
 		let transport = FakeTransport()
 		await transport.respond(to: .get, "/api/v1/accounts/7/followers", json: "[]")

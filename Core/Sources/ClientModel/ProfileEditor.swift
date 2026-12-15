@@ -27,6 +27,15 @@ public final class ProfileEditor {
 	public var locked = false
 	public var bot = false
 	public var discoverable = false
+	/// A new profile picture chosen here, sent with the rest.
+	public var avatar: FileUpload?
+	/// A new header image chosen here.
+	public var header: FileUpload?
+	public var avatarDescription = ""
+	public var headerDescription = ""
+	/// The pictures as they are now, to show until new ones are chosen.
+	public private(set) var currentAvatar: URL?
+	public private(set) var currentHeader: URL?
 	/// How many fields the server takes.
 	public private(set) var maxFields = 4
 	public private(set) var isSaving = false
@@ -103,6 +112,12 @@ public final class ProfileEditor {
 		locked = account.locked
 		bot = account.bot
 		discoverable = account.discoverable ?? false
+		avatar = nil
+		header = nil
+		avatarDescription = account.avatarDescription ?? ""
+		headerDescription = account.headerDescription ?? ""
+		currentAvatar = account.pictureURL
+		currentHeader = account.headerURL
 		original = update
 	}
 
@@ -119,7 +134,11 @@ public final class ProfileEditor {
 			},
 			locked: locked,
 			bot: bot,
-			discoverable: discoverable
+			discoverable: discoverable,
+			avatar: avatar,
+			header: header,
+			avatarDescription: avatarDescription.trimmingCharacters(in: .whitespacesAndNewlines),
+			headerDescription: headerDescription.trimmingCharacters(in: .whitespacesAndNewlines)
 		)
 	}
 
@@ -178,6 +197,11 @@ public final class ProfileEditor {
 		defer { isSaving = false }
 		do {
 			let saved = try await services.save(update)
+			// The pictures are the server's now.
+			avatar = nil
+			header = nil
+			currentAvatar = saved.pictureURL
+			currentHeader = saved.headerURL
 			original = update
 			return saved
 		} catch {

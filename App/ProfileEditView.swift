@@ -1,5 +1,6 @@
 import ClientModel
 import MastodonAPI
+import PhotosUI
 import SwiftUI
 
 /// Editing your own profile: name, bio, fields and who can follow and find
@@ -10,6 +11,15 @@ struct ProfileEditView: View {
 	/// Gets the account as saved.
 	let onSaved: (Account) -> Void
 	@Environment(\.dismiss) private var dismiss
+	@State private var choosingPicture = false
+	/// Which picture the photo picker is choosing; kept after it closes.
+	@State private var target: Picture = .avatar
+	@State private var pickedItem: PhotosPickerItem?
+
+	/// Which picture is being chosen.
+	private enum Picture {
+		case avatar, header
+	}
 
 	init(editor: ProfileEditor, onSaved: @escaping (Account) -> Void) {
 		_editor = State(initialValue: editor)
@@ -35,6 +45,13 @@ struct ProfileEditView: View {
 		}
 		.interactiveDismissDisabled(editor.hasChanges)
 		.task { await editor.load() }
+		.photosPicker(isPresented: $choosingPicture, selection: $pickedItem, matching: .images)
+		.onChange(of: pickedItem) { _, item in
+			guard let item else { return }
+			pickedItem = nil
+			let picture = target
+			Task { await use(item, for: picture) }
+		}
 	}
 
 	@ViewBuilder
@@ -81,6 +98,18 @@ struct ProfileEditView: View {
 				.disabled(!editor.canAddField)
 			}
 			Section {
+				heading("Profile picture")
+				pictureRow(new: editor.avatar, current: editor.currentAvatar, choose: "Choose a profile picture", target: .avatar)
+				TextField("Description", text: $editor.avatarDescription, axis: .vertical)
+					.lineLimit(1...4)
+			}
+			Section {
+				heading("Header image")
+				pictureRow(new: editor.header, current: editor.currentHeader, choose: "Choose a header image", target: .header)
+				TextField("Description", text: $editor.headerDescription, axis: .vertical)
+					.lineLimit(1...4)
+			}
+			Section {
 				heading("Followers and discovery")
 				Toggle("Approve new followers", isOn: $editor.locked)
 				Toggle("Suggest my account to others", isOn: $editor.discoverable)
@@ -110,6 +139,44 @@ struct ProfileEditView: View {
 				AccessibilityNotification.Announcement("Field \(number) removed.").post()
 			}
 		}
+	}
+
+	/// The picture (the new one once chosen) and a button to choose another.
+	private func pictureRow(new: FileUpload?, current: URL?, choose: String, target: Picture) -> some View {
+		HStack(spacing: 12) {
+			if let new {
+				LocalPicture(data: new.data)
+			} else if let current {
+				AsyncImage(url: current) { phase in
+					if let image = phase.image {
+						image.resizable().scaledToFill()
+					} else {
+						Color.secondary.opacity(0.2)
+					}
+				}
+				.frame(width: 64, height: 64)
+				.clipShape(RoundedRectangle(cornerRadius: 8))
+				.accessibilityHidden(true)
+			}
+			Button(choose) {
+				self.target = target
+				choosingPicture = true
+			}
+		}
+	}
+
+	private func use(_ item: PhotosPickerItem, for target: Picture) async {
+		let pixels = target == .avatar ? PictureFile.avatarPixels : PictureFile.headerPixels
+		let name = target == .avatar ? "avatar" : "header"
+		guard let file = await PictureFile.load([item], maxPixels: pixels, name: name).first else {
+			AccessibilityNotification.Announcement("The picture couldn't be read.").post()
+			return
+		}
+		switch target {
+		case .avatar: editor.avatar = file
+		case .header: editor.header = file
+		}
+		AccessibilityNotification.Announcement(target == .avatar ? "New profile picture chosen. It's saved with the profile." : "New header image chosen. It's saved with the profile.").post()
 	}
 
 	private func heading(_ text: String) -> some View {

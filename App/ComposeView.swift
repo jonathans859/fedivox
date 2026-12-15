@@ -1,5 +1,6 @@
 import ClientModel
 import MastodonAPI
+import PhotosUI
 import SwiftUI
 
 /// Opens the writing screen, for a new post (nil) or a reply. Set by
@@ -27,6 +28,9 @@ struct ComposeView: View {
 	@State private var model: ComposeModel
 	@FocusState private var textFocused: Bool
 	@State private var confirmingDiscard = false
+	@State private var pickingPictures = false
+	@State private var pickedItems: [PhotosPickerItem] = []
+	@State private var preparingPictures = false
 	@Environment(\.dismiss) private var dismiss
 	init(model: ComposeModel) {
 		_model = State(initialValue: model)
@@ -55,6 +59,19 @@ struct ComposeView: View {
 						.font(.footnote.weight(model.remaining < 0 ? .bold : .regular))
 						.foregroundStyle(model.remaining < 0 ? Color.primary : Color.subtle)
 				}
+				ForEach(Array(model.attachments.enumerated()), id: \.element.id) { index, attachment in
+					pictureSection(index: index, attachment: attachment)
+				}
+				Section {
+					if preparingPictures {
+						ProgressView("Adding pictures…")
+					} else {
+						Button(model.attachments.isEmpty ? "Add pictures" : "Add more pictures") {
+							pickingPictures = true
+						}
+						.disabled(!model.canAddAttachment)
+					}
+				}
 				Section {
 					Picker("Visibility", selection: $model.visibility) {
 						ForEach(ComposeModel.visibilities, id: \.0) { visibility, name in
@@ -69,6 +86,16 @@ struct ComposeView: View {
 						}
 					}
 					.pickerStyle(.menu)
+				}
+				if let progress = model.progress {
+					Section {
+						ProgressView(progress)
+					}
+				}
+				if let reason = model.invalidReason {
+					Section {
+						Text(reason)
+					}
 				}
 				if case .failed(let message) = model.phase {
 					Section {
@@ -92,6 +119,18 @@ struct ComposeView: View {
 				Button("Keep writing", role: .cancel) {}
 			}
 			.interactiveDismissDisabled(hasWritten)
+			.photosPicker(isPresented: $pickingPictures, selection: $pickedItems, maxSelectionCount: max(1, model.attachmentsLeft), matching: .images)
+			.onChange(of: pickedItems) { _, items in
+				guard !items.isEmpty else { return }
+				pickedItems = []
+				Task { await addPictures(items) }
+			}
+			.onChange(of: model.progress) { _, progress in
+				// Uploading takes a moment after pressing Post.
+				if let progress {
+					AccessibilityNotification.Announcement(progress).post()
+				}
+			}
 			.onChange(of: model.phase) { _, phase in
 				// The result of pressing Post arrives later, with focus elsewhere.
 				if case .failed(let message) = phase {
@@ -107,11 +146,66 @@ struct ComposeView: View {
 		}
 	}
 
-	/// More than the mentions a reply starts with.
+	/// A picture: its heading, its description, and buttons to move or
+	/// remove it.
+	private func pictureSection(index: Int, attachment: ComposeModel.Attachment) -> some View {
+		let number = index + 1
+		return Section {
+			HStack(spacing: 12) {
+				LocalPicture(data: attachment.file.data)
+				Text("Picture \(number)")
+					.font(.headline)
+					.accessibilityAddTraits(.isHeader)
+			}
+			TextField("Description", text: description(of: attachment.id), axis: .vertical)
+				.lineLimit(2...8)
+			Button("Move picture \(number) up") { movePicture(attachment.id, by: -1) }
+				.disabled(index == 0)
+			Button("Move picture \(number) down") { movePicture(attachment.id, by: 1) }
+				.disabled(index == model.attachments.count - 1)
+			Button("Remove picture \(number)", role: .destructive) {
+				model.removeAttachment(attachment.id)
+				AccessibilityNotification.Announcement("Picture \(number) removed.").post()
+			}
+		}
+	}
+
+	/// The picture's description, found by id so a moved or removed one
+	/// never writes to another.
+	private func description(of id: Int) -> Binding<String> {
+		Binding(
+			get: { model.attachments.first { $0.id == id }?.description ?? "" },
+			set: { value in
+				if let index = model.attachments.firstIndex(where: { $0.id == id }) {
+					model.attachments[index].description = value
+				}
+			}
+		)
+	}
+
+	private func movePicture(_ id: Int, by offset: Int) {
+		if let position = model.moveAttachment(id, by: offset) {
+			AccessibilityNotification.Announcement("Moved to picture \(position).").post()
+		}
+	}
+
+	private func addPictures(_ items: [PhotosPickerItem]) async {
+		preparingPictures = true
+		let files = await PictureFile.load(items, maxPixels: PictureFile.postPixels, name: "picture")
+		preparingPictures = false
+		for file in files {
+			model.attach(file)
+		}
+		let added = files.count == 1 ? "Picture added." : "\(files.count) pictures added."
+		let message = files.count == items.count ? added : "\(added) \(items.count - files.count) couldn't be read."
+		AccessibilityNotification.Announcement(files.isEmpty ? "The pictures couldn't be read." : message).post()
+	}
+
+	/// More than the mentions a reply starts with, or a picture.
 	private var hasWritten: Bool {
 		let started = model.text.trimmingCharacters(in: .whitespacesAndNewlines)
 		let mentionsOnly = started.split(separator: " ").allSatisfy { $0.hasPrefix("@") }
-		return !started.isEmpty && !mentionsOnly
+		return (!started.isEmpty && !mentionsOnly) || !model.attachments.isEmpty
 	}
 
 	private func cancel() {

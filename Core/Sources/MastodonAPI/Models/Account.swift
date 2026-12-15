@@ -20,6 +20,8 @@ public struct Account: Codable, Hashable, Sendable, Identifiable {
 	@LenientURL public var avatarStatic: URL?
 	/// Alt text for the avatar, newer servers only. Often empty.
 	public var avatarDescription: String?
+	/// The header image's description, from servers that keep one.
+	public var headerDescription: String?
 	@LenientURL public var header: URL?
 	@LenientURL public var headerStatic: URL?
 	public var followersCount: Int

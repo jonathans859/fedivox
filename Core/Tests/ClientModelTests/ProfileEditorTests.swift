@@ -111,3 +111,31 @@ private final class Saved: @unchecked Sendable {
 		#expect(editor.hasChanges)
 	}
 }
+
+@MainActor
+@Suite struct ProfilePictureTests {
+	@Test func aNewPictureAndItsDescriptionAreSent() async throws {
+		var account = try MastodonJSON.decoder().decode(Account.self, from: TestFixtures.data("live-verify-credentials"))
+		account.avatarDescription = "Old"
+		let me = account
+		let saved = Saved()
+		let editor = ProfileEditor(services: ProfileEditor.Services(
+			credentials: { me },
+			maxFields: { nil },
+			save: { saved.add($0); return me }
+		))
+		await editor.load()
+		#expect(editor.avatarDescription == "Old")
+		#expect(!editor.hasChanges)
+		editor.avatar = FileUpload(data: Data([1, 2, 3]), filename: "avatar.jpg", mimeType: "image/jpeg")
+		editor.avatarDescription = "A cat. "
+		#expect(editor.hasChanges)
+		_ = await editor.save()
+		let update = try #require(saved.updates.first)
+		#expect(update.avatar?.filename == "avatar.jpg")
+		#expect(update.header == nil)
+		#expect(update.avatarDescription == "A cat.")
+		#expect(editor.avatar == nil)
+		#expect(!editor.hasChanges)
+	}
+}

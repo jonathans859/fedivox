@@ -7,13 +7,16 @@ public struct NewPost: Sendable, Equatable {
 	public var spoilerText: String
 	/// ISO 639-1 code; nil lets the server use the account's default.
 	public var language: String?
+	/// Uploaded media, in order.
+	public var mediaIDs: [String]
 
-	public init(text: String, inReplyToID: String? = nil, visibility: Visibility = .public, spoilerText: String = "", language: String? = nil) {
+	public init(text: String, inReplyToID: String? = nil, visibility: Visibility = .public, spoilerText: String = "", language: String? = nil, mediaIDs: [String] = []) {
 		self.text = text
 		self.inReplyToID = inReplyToID
 		self.visibility = visibility
 		self.spoilerText = spoilerText
 		self.language = language
+		self.mediaIDs = mediaIDs
 	}
 
 	var formFields: [(String, String)] {
@@ -26,6 +29,9 @@ public struct NewPost: Sendable, Equatable {
 		}
 		if let language {
 			fields.append(("language", language))
+		}
+		for id in mediaIDs {
+			fields.append(("media_ids[]", id))
 		}
 		return fields
 	}

@@ -210,7 +210,35 @@ public struct MastodonClient: Sendable {
 	/// Changes the signed-in account's profile. Answers with the account as
 	/// it is now, `source` included.
 	public func updateProfile(_ update: ProfileUpdate) async throws -> Account {
-		try await postForm("/api/v1/accounts/update_credentials", fields: update.formFields, method: .patch)
+		let files = update.files
+		if files.isEmpty {
+			return try await postForm("/api/v1/accounts/update_credentials", fields: update.formFields, method: .patch)
+		}
+		return try await postMultipart("/api/v1/accounts/update_credentials", MultipartForm(fields: update.formFields, files: files), method: .patch)
+	}
+
+	/// Uploads a picture (or other media) for a post, with its description.
+	/// Waits while the server is still processing it, since a post can't
+	/// carry it before.
+	public func uploadMedia(_ file: FileUpload, description: String?, pollInterval: Duration = .seconds(1), maxPolls: Int = 30) async throws -> MediaAttachment {
+		var fields: [(String, String)] = []
+		if let description, !description.isEmpty {
+			fields.append(("description", description))
+		}
+		var attachment: MediaAttachment = try await postMultipart("/api/v2/media", MultipartForm(fields: fields, files: [(name: "file", file: file)]))
+		var polls = 0
+		while attachment.url == nil, polls < maxPolls {
+			try await Task.sleep(for: pollInterval)
+			attachment = try await get("/api/v1/media/\(Self.pathComponent(attachment.id))")
+			polls += 1
+		}
+		return attachment
+	}
+
+	/// Changes an uploaded picture's description, before it's posted.
+	@discardableResult
+	public func describeMedia(id: String, description: String) async throws -> MediaAttachment {
+		try await postForm("/api/v1/media/\(Self.pathComponent(id))", fields: [("description", description)], method: .put)
 	}
 
 	/// Who follows an account. Only the Link header pages this list: its ids
@@ -258,6 +286,16 @@ public struct MastodonClient: Sendable {
 	private func get<T: Decodable>(_ path: String, query: [URLQueryItem] = []) async throws -> T {
 		let response = try await send(HTTPRequest(url: url(for: path, query: query)))
 		return try decode(T.self, from: response)
+	}
+
+	func postMultipart<T: Decodable>(_ path: String, _ form: MultipartForm, method: HTTPMethod = .post) async throws -> T {
+		let request = HTTPRequest(
+			method: method,
+			url: url(for: path),
+			headers: ["Content-Type": form.contentType],
+			body: form.body
+		)
+		return try decode(T.self, from: await send(request))
 	}
 
 	func postForm<T: Decodable>(_ path: String, fields: [(String, String)], method: HTTPMethod = .post, headers: HTTPHeaders = [:]) async throws -> T {
