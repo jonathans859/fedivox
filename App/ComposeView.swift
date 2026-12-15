@@ -28,12 +28,8 @@ struct ComposeView: View {
 	@FocusState private var textFocused: Bool
 	@State private var confirmingDiscard = false
 	@Environment(\.dismiss) private var dismiss
-	/// Called once the post is published.
-	private let onSent: () -> Void
-
-	init(model: ComposeModel, onSent: @escaping () -> Void = {}) {
+	init(model: ComposeModel) {
 		_model = State(initialValue: model)
-		self.onSent = onSent
 	}
 
 	var body: some View {
@@ -130,7 +126,7 @@ struct ComposeView: View {
 		Task {
 			guard await model.send() != nil else { return }
 			let done = model.replyTo == nil ? "Posted." : "Reply sent."
-			onSent()
+			Haptics.confirmed()
 			dismiss()
 			try? await Task.sleep(for: .milliseconds(600))
 			AccessibilityNotification.Announcement(done).post()

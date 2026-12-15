@@ -289,9 +289,11 @@ struct PostDetailView: View {
 		Task {
 			let wasOn = interactions.isOn(interaction, for: status)
 			let said = await interactions.toggle(interaction, on: status)
-			// Success shows in the button's own state; a refusal turns it back
-			// without a word, so that's said.
-			if let said, interactions.isOn(interaction, for: status) == wasOn {
+			// Success shows in the button's own state, plus a tap; a refusal
+			// turns it back without a word, so that's said.
+			if interactions.isOn(interaction, for: status) != wasOn {
+				Haptics.confirmed()
+			} else if let said {
 				AccessibilityNotification.Announcement(said).post()
 			}
 		}

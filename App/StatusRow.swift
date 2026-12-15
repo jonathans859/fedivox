@@ -22,7 +22,6 @@ struct StatusRow: View {
 
 	@Environment(Interactions.self) private var interactions: Interactions?
 	@Environment(\.compose) private var compose
-	@Environment(\.refocusPost) private var refocusPost
 	@Environment(\.openURL) private var openURL
 	@Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 	@Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -274,18 +273,19 @@ struct StatusRow: View {
 		return PostText(html: shown.content, mentions: shown.mentions).links.filter { $0.url != nil }
 	}
 
-	/// Favourites, boosts or bookmarks. Once the server confirms, VoiceOver
-	/// is moved off the post and back so the rotor shows the new action
-	/// names (it re-reads the post; the vibration says it worked). Without
-	/// VoiceOver, or when it fails, what happened is said.
+	/// Favourites, boosts or bookmarks. Once the server confirms: a tap, and
+	/// VoiceOver is told the content changed so it fetches the post's
+	/// actions again ("Remove favourite"). Then what happened is said.
 	private func act(_ interaction: Interaction) {
 		guard let interactions else { return }
 		Task {
 			let before = interactions.confirmedCount
 			let said = await interactions.toggle(interaction, on: status)
-			if interactions.confirmedCount > before, voiceOverEnabled, let refocusPost {
-				refocusPost(status.id)
-			} else if let said {
+			if interactions.confirmedCount > before {
+				Haptics.confirmed()
+				AccessibilityNotification.LayoutChanged().post()
+			}
+			if let said {
 				AccessibilityNotification.Announcement(said).post()
 			}
 		}

@@ -252,7 +252,6 @@ struct ProfileView: View {
 private struct PostsList: View {
 	let posts: TimelineModel
 	let navigate: (Route) -> Void
-	@AccessibilityFocusState private var focusedPost: String?
 
 	var body: some View {
 		switch posts.phase {
@@ -280,8 +279,6 @@ private struct PostsList: View {
 					summary: posts.summary(for: status, settings: .default),
 					navigate: navigate
 				)
-				.accessibilityFocused($focusedPost, equals: status.id)
-				.environment(\.refocusPost, .toggling { focusedPost = $0 })
 				.padding(.horizontal)
 				.onAppear {
 					if status.id == posts.statuses.last?.id {
