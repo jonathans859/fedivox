@@ -6,20 +6,23 @@ import UIKit
 /// One post in a list, drawn like any timeline: picture, name, handle, time,
 /// text and counts. For VoiceOver it's a single element whose label comes
 /// from the post template, with everything else as named actions. Activating
-/// it opens the thread (the details, for the post a thread is about). It isn't a button, so VoiceOver doesn't add "button"
-/// to every post.
+/// it opens the thread, or in a thread the post's details. It isn't a
+/// button, so VoiceOver doesn't add "button" to every post.
 struct StatusRow: View {
 	let status: Status
 	let label: String
 	let summary: PostSummary
-	/// The post a thread was opened for: activating it opens its details
-	/// instead of the thread you're already in.
+	/// In a thread, activating a post opens its details (you're already in
+	/// its thread); elsewhere it opens the thread.
+	var opensDetails = false
+	/// The post a thread was opened for: marked, and without View thread.
 	var isCurrent = false
 	/// Opens another screen: the post, a profile.
 	let navigate: (Route) -> Void
 
 	@Environment(Interactions.self) private var interactions: Interactions?
 	@Environment(\.compose) private var compose
+	@Environment(\.refocusPost) private var refocusPost
 	@Environment(\.openURL) private var openURL
 	@Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 	@Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -38,8 +41,8 @@ struct StatusRow: View {
 			.accessibilityAction(.default) { navigate(opens) }
 			// Named actions are the only VoiceOver path. They're listed in
 			// reverse order of declaration, so this reads: Reply, Boost,
-			// Favourite, Bookmark, View details, View profile, Open links,
-			// Open in browser, Copy link.
+			// Favourite, Bookmark, View details or View thread, View profile,
+			// Open links, Open in browser, Copy link.
 			.accessibilityActions {
 				if let url = postURL {
 					Button("Copy link") { copy(url) }
@@ -49,8 +52,10 @@ struct StatusRow: View {
 					Button("Open links") { showingLinks = true }
 				}
 				Button(people.count == 1 ? "View profile" : "View profiles") { viewProfile() }
-				if !isCurrent {
+				if !opensDetails {
 					Button("View details") { navigate(.post(status)) }
+				} else if !isCurrent {
+					Button("View thread") { navigate(.thread(status)) }
 				}
 				if let interactions {
 					Button(Interaction.bookmark.actionName(isOn: interactions.isOn(.bookmark, for: status))) { act(.bookmark) }
@@ -77,8 +82,10 @@ struct StatusRow: View {
 						Button(Interaction.favourite.actionName(isOn: interactions.isOn(.favourite, for: status))) { act(.favourite) }
 						Button(Interaction.bookmark.actionName(isOn: interactions.isOn(.bookmark, for: status))) { act(.bookmark) }
 					}
-					if !isCurrent {
+					if !opensDetails {
 						Button("View details") { navigate(.post(status)) }
+					} else if !isCurrent {
+						Button("View thread") { navigate(.thread(status)) }
 					}
 					Button(people.count == 1 ? "View profile" : "View profiles") { viewProfile() }
 					if !links.isEmpty {
@@ -237,10 +244,9 @@ struct StatusRow: View {
 
 	// MARK: Actions
 
-	/// What activating the post opens: its thread, or for the post a thread
-	/// was opened for, its details.
+	/// What activating the post opens.
 	private var opens: Route {
-		isCurrent ? .post(status) : .thread(status)
+		opensDetails ? .post(status) : .thread(status)
 	}
 
 	private var people: [PersonChoice] {
@@ -268,12 +274,18 @@ struct StatusRow: View {
 		return PostText(html: shown.content, mentions: shown.mentions).links.filter { $0.url != nil }
 	}
 
-	/// Favourites, boosts or bookmarks, then says what happened: the row's
-	/// label doesn't change, so nothing else would.
+	/// Favourites, boosts or bookmarks. Once the server confirms, VoiceOver
+	/// is moved off the post and back so the rotor shows the new action
+	/// names (it re-reads the post; the vibration says it worked). Without
+	/// VoiceOver, or when it fails, what happened is said.
 	private func act(_ interaction: Interaction) {
 		guard let interactions else { return }
 		Task {
-			if let said = await interactions.toggle(interaction, on: status) {
+			let before = interactions.confirmedCount
+			let said = await interactions.toggle(interaction, on: status)
+			if interactions.confirmedCount > before, voiceOverEnabled, let refocusPost {
+				refocusPost(status.id)
+			} else if let said {
 				AccessibilityNotification.Announcement(said).post()
 			}
 		}

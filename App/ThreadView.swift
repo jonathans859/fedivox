@@ -5,8 +5,8 @@ import SwiftUI
 /// A post in its thread, as one list of posts that all read the same: the
 /// posts it answers, the post, the replies. The post you came from is shown
 /// first, so VoiceOver lands on it, and the earlier posts go above it as soon
-/// as both that has happened and they've loaded. Activating it opens its
-/// details; activating another post opens that post's thread.
+/// as both that has happened and they've loaded. Activating any post opens
+/// its details; the others also offer View thread.
 struct ThreadView: View {
 	@State private var model: PostDetailModel
 	@State private var route: Route?
@@ -14,7 +14,8 @@ struct ThreadView: View {
 	@State private var threadLoaded = false
 	/// VoiceOver has been on the post (or gave up being asked).
 	@State private var landed = false
-	@AccessibilityFocusState private var postFocused: Bool
+	/// The post VoiceOver is on: `currentID` for the opened one, else its id.
+	@AccessibilityFocusState private var focusedPost: String?
 	private let client: MastodonClient
 	private static let currentID = "current"
 
@@ -33,7 +34,6 @@ struct ThreadView: View {
 				}
 				row(model.status, isCurrent: true)
 					.id(Self.currentID)
-					.accessibilityFocused($postFocused)
 				rows(model.descendants)
 				threadStatus
 			}
@@ -55,19 +55,22 @@ struct ThreadView: View {
 				for wait in [350, 600, 850] {
 					try? await Task.sleep(until: opened + .milliseconds(wait))
 					if Task.isCancelled || landed { return }
-					postFocused = true
+					focusedPost = Self.currentID
 				}
 				try? await Task.sleep(until: opened + .milliseconds(1000))
 				landed = true
 				placeAncestors(proxy)
 			}
-			.onChange(of: postFocused) { _, focused in
-				if focused, !landed {
+			.onChange(of: focusedPost) { _, focused in
+				if focused == Self.currentID, !landed {
 					landed = true
 					placeAncestors(proxy)
 				}
 			}
 		}
+		.environment(\.refocusPost, .toggling { id in
+			focusedPost = id == model.status.id ? Self.currentID : id
+		})
 		.navigationTitle("Thread")
 		.navigationBarTitleDisplayMode(.inline)
 		.routes($route, client: client)
@@ -85,7 +88,7 @@ struct ThreadView: View {
 			proxy.scrollTo(Self.currentID, anchor: .top)
 		}
 		if voiceOverEnabled {
-			postFocused = true
+			focusedPost = Self.currentID
 		}
 	}
 
@@ -100,10 +103,12 @@ struct ThreadView: View {
 			status: status,
 			label: model.label(for: status, templates: .default, settings: .default),
 			summary: model.summary(for: status, settings: .default),
+			opensDetails: true,
 			isCurrent: isCurrent
 		) {
 			route = $0
 		}
+		.accessibilityFocused($focusedPost, equals: isCurrent ? Self.currentID : status.id)
 		.listRowBackground(isCurrent ? Color.accentColor.opacity(0.08) : nil)
 	}
 

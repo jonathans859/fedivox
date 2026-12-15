@@ -134,6 +134,7 @@ struct HomeTimelineView: View {
 				footer
 			}
 			.listStyle(.plain)
+			.environment(\.refocusPost, .toggling { focusedPost = $0 })
 			.refreshable {
 				// Only the loading happens while the spinner shows. Moving back
 				// to the reading position waits until it has gone: scrolling
