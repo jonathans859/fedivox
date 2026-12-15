@@ -218,6 +218,7 @@ private func timelineJSON() throws -> String {
 			.unprocessable(serverMessage: nil), .serverError(statusCode: 500),
 			.unexpectedStatus(statusCode: 418, serverMessage: nil),
 			.invalidResponse(detail: "x"), .connectionFailed(code: -1),
+			.authorizationDenied, .authorizationFailed(serverMessage: nil),
 		]
 		for error in all {
 			let message = error.message(now: now)

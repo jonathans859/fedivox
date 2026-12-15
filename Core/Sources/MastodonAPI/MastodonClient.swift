@@ -56,6 +56,16 @@ public struct MastodonClient: Sendable {
 		return try decode(T.self, from: response)
 	}
 
+	func postForm<T: Decodable>(_ path: String, fields: [(String, String)]) async throws -> T {
+		let request = HTTPRequest(
+			method: .post,
+			url: url(for: path),
+			headers: ["Content-Type": "application/x-www-form-urlencoded"],
+			body: FormBody.encode(fields)
+		)
+		return try decode(T.self, from: await send(request))
+	}
+
 	private func page<Element: Decodable & Sendable>(_ url: URL) async throws -> Page<Element> {
 		let response = try await send(HTTPRequest(url: url))
 		let list = try decode(LossyArray<Element>.self, from: response)

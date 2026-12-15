@@ -31,6 +31,10 @@ public enum MastodonError: Error, Sendable, Equatable {
 	case invalidResponse(detail: String)
 	/// A connection failure with no better description.
 	case connectionFailed(code: Int)
+	/// The person chose not to allow access on the server's sign-in page.
+	case authorizationDenied
+	/// Signing in failed for another reason.
+	case authorizationFailed(serverMessage: String?)
 
 	/// The message to show and speak, relative to the current time.
 	public var message: String {
@@ -70,6 +74,10 @@ public enum MastodonError: Error, Sendable, Equatable {
 			return "The server's answer couldn't be read."
 		case .connectionFailed(let code):
 			return "The connection to the server failed, error \(code)."
+		case .authorizationDenied:
+			return "You didn't allow access, so you're not signed in."
+		case .authorizationFailed(let serverMessage):
+			return Self.sentence(serverMessage) ?? "Signing in failed. Try again."
 		}
 	}
 
@@ -119,7 +127,10 @@ extension MastodonError {
 
 	/// The error for a response that isn't 2xx.
 	init(response: HTTPResponse) {
-		let serverMessage = (try? JSONDecoder().decode(ErrorBody.self, from: response.body))?.error
+		let body = try? JSONDecoder().decode(ErrorBody.self, from: response.body)
+		// OAuth errors put a code in `error` ("invalid_grant") and the readable
+		// text in `error_description`.
+		let serverMessage = body?.errorDescription ?? body?.error
 		switch response.statusCode {
 		case 401:
 			self = .unauthorized
@@ -138,8 +149,15 @@ extension MastodonError {
 		}
 	}
 
-	/// `{"error": "..."}`, the body of every Mastodon error response.
+	/// `{"error": "..."}`, the body of every Mastodon error response, plus
+	/// `error_description` on OAuth errors.
 	private struct ErrorBody: Decodable {
-		let error: String
+		let error: String?
+		let errorDescription: String?
+
+		enum CodingKeys: String, CodingKey {
+			case error
+			case errorDescription = "error_description"
+		}
 	}
 }
