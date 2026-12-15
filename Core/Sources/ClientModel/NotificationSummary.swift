@@ -6,6 +6,8 @@ import MastodonAPI
 public struct NotificationSummary: Sendable, Hashable {
 	/// "Alice favourited your post".
 	public var line: String
+	/// "Alice".
+	public var actorName: String
 	/// "now", "4m", "3h", "2d", then the day.
 	public var time: String
 	/// A symbol for the kind: a star for favourites, and so on.
@@ -19,6 +21,7 @@ public struct NotificationSummary: Sendable, Hashable {
 	public init(notification: MastodonNotification, in environment: TextEnvironment) {
 		let actor = notification.account
 		let name = SpokenText.name(actor.displayName, username: actor.username, emoji: environment.settings.emojiInNames)
+		actorName = name
 		line = "\(name) \(PostVariables.action(notification.type))"
 		time = PostSummary.shortTime(notification.createdAt, in: environment)
 		systemImage = Self.systemImage(notification.type)

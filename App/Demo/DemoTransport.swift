@@ -54,6 +54,8 @@ struct DemoTransport: HTTPTransport {
 		switch parts {
 		case ["api", "v1", "timelines", "home"]:
 			return Self.json("live-home")
+		case ["api", "v1", "notifications", "unread_count"]:
+			return Self.json(text: #"{"count":3}"#)
 		case ["api", "v1", "notifications"]:
 			return Self.json("live-notifications")
 		case ["api", "v1", "markers"]:

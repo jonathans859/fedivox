@@ -40,6 +40,9 @@ public final class Timeline<Item: TimelineItem> {
 	public private(set) var now: Date
 	/// When the timeline was last brought up to date.
 	public private(set) var lastUpdated: Date?
+	/// Goes up each time the reading position is saved, so anything counting
+	/// unread items can count again.
+	public private(set) var savedPositions = 0
 
 	/// More missing posts than this many pages, and a refresh starts over from
 	/// the newest page instead of filling the gap page by page.
@@ -209,6 +212,7 @@ public final class Timeline<Item: TimelineItem> {
 		do {
 			try await save(id)
 			lastSavedPosition = id
+			savedPositions += 1
 		} catch {
 			// Background sync: a failure only means the next save carries
 			// the position. Nothing to tell the reader.

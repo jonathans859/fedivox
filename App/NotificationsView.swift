@@ -7,12 +7,15 @@ import SwiftUI
 struct NotificationsView: View {
 	let account: SignedInAccount
 	let services: AppServices
+	/// The tab's badge, counted again as notifications are read or arrive.
+	let unread: UnreadNotifications
 	@State private var timeline: NotificationTimeline
 	private let client: MastodonClient
 
-	init(account: SignedInAccount, services: AppServices) {
+	init(account: SignedInAccount, services: AppServices, unread: UnreadNotifications) {
 		self.account = account
 		self.services = services
+		self.unread = unread
 		let client = account.client(transport: services.transport, userAgent: services.userAgent)
 		self.client = client
 		_timeline = State(initialValue: NotificationTimeline(source: .notifications(client)))
@@ -34,21 +37,31 @@ struct NotificationsView: View {
 					navigate: navigate
 				)
 			} else {
-				NotificationRow(notification: notification, label: label, summary: summary, navigate: navigate)
+				NotificationRow(notification: notification, label: label, summary: summary, client: client, navigate: navigate)
 			}
 		}
+		.onChange(of: timeline.savedPositions) { Task { await unread.refresh() } }
+		.onChange(of: timeline.items.first?.id) { Task { await unread.refresh() } }
 		.navigationTitle("Notifications")
 		.accountToolbar(account, services: services)
 	}
 }
 
 /// A notification without a post, like a new follower: who it was and what
-/// they did. Activating it opens their profile.
+/// they did. Activating it opens their profile. A follow request can be
+/// accepted or declined right here.
 private struct NotificationRow: View {
 	let notification: MastodonNotification
 	let label: String
 	let summary: NotificationSummary
+	let client: MastodonClient
 	let navigate: (Route) -> Void
+	/// "Accepted" or "Declined", once answered.
+	@State private var answer: String?
+	@State private var answering = false
+	private var isOpenRequest: Bool {
+		notification.type == .followRequest && answer == nil
+	}
 
 	var body: some View {
 		HStack(alignment: .top, spacing: 12) {
@@ -60,6 +73,19 @@ private struct NotificationRow: View {
 				Text(summary.time)
 					.font(.subheadline)
 					.foregroundStyle(Color.subtle)
+				if let answer {
+					Text(answer)
+						.font(.subheadline.weight(.semibold))
+				} else if notification.type == .followRequest {
+					HStack(spacing: 12) {
+						Button("Accept") { respond(accept: true) }
+							.buttonStyle(.borderedProminent)
+						Button("Decline") { respond(accept: false) }
+							.buttonStyle(.bordered)
+					}
+					.disabled(answering)
+					.padding(.top, 4)
+				}
 			}
 		}
 		.padding(.vertical, 6)
@@ -68,9 +94,41 @@ private struct NotificationRow: View {
 		.onTapGesture { openProfile() }
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel(label)
+		.accessibilityValue(answer ?? "")
 		.accessibilityIdentifier("notification")
 		.accessibilityAction(.default) { openProfile() }
-		.accessibilityAction(named: "View profile") { openProfile() }
+		// Listed in reverse: Accept, Decline, View profile.
+		.accessibilityActions {
+			Button("View profile") { openProfile() }
+			if isOpenRequest {
+				Button("Decline") { respond(accept: false) }
+				Button("Accept") { respond(accept: true) }
+			}
+		}
+	}
+
+	private func respond(accept: Bool) {
+		guard !answering else { return }
+		answering = true
+		let id = notification.account.id
+		let name = summary.actorName
+		Task {
+			defer { answering = false }
+			do {
+				if accept {
+					try await client.acceptFollowRequest(accountID: id)
+				} else {
+					try await client.declineFollowRequest(accountID: id)
+				}
+				answer = accept ? "Accepted" : "Declined"
+				Haptics.confirmed()
+				AccessibilityNotification.LayoutChanged().post()
+				AccessibilityNotification.Announcement(accept ? "\(name) can follow you now." : "Declined \(name)'s request.").post()
+			} catch {
+				let message = (error as? MastodonError)?.message ?? "Couldn't answer the request. Try again."
+				AccessibilityNotification.Announcement(message).post()
+			}
+		}
 	}
 
 	private func openProfile() {

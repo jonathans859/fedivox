@@ -56,6 +56,25 @@ public struct MastodonClient: Sendable {
 		try await get("/api/v1/notifications/\(Self.pathComponent(id))")
 	}
 
+	/// How many notifications are newer than the notifications marker
+	/// (Mastodon 4.3 and later; older servers answer 404).
+	public func unreadNotificationCount() async throws -> Int {
+		let unread: UnreadCount = try await get("/api/v1/notifications/unread_count")
+		return unread.count
+	}
+
+	/// Lets someone who asked follow you.
+	@discardableResult
+	public func acceptFollowRequest(accountID: String) async throws -> Relationship {
+		try await postForm("/api/v1/follow_requests/\(Self.pathComponent(accountID))/authorize", fields: [])
+	}
+
+	/// Turns down someone's request to follow you.
+	@discardableResult
+	public func declineFollowRequest(accountID: String) async throws -> Relationship {
+		try await postForm("/api/v1/follow_requests/\(Self.pathComponent(accountID))/reject", fields: [])
+	}
+
 	/// The saved reading positions, by timeline name. Timelines without one
 	/// are missing from the answer.
 	public func markers(_ timelines: [MarkerTimeline]) async throws -> [String: Marker] {

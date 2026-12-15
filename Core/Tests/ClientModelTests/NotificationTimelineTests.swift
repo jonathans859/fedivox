@@ -85,3 +85,41 @@ import Testing
 		#expect(Set(people.compactMap(\.target.id)).count == people.count)
 	}
 }
+
+@MainActor
+@Suite struct UnreadNotificationsTests {
+	@Test func countsFromTheServer() async throws {
+		let transport = FakeTransport()
+		await transport.respond(to: .get, "/api/v1/notifications/unread_count", json: #"{"count":3}"#)
+		let unread = UnreadNotifications(client: MastodonClient(instance: URL(string: "https://home.example")!, accessToken: "t", transport: transport))
+		await unread.refresh()
+		#expect(unread.count == 3)
+	}
+
+	@Test func noBadgeWhereTheServerCantCount() async {
+		let unread = UnreadNotifications(fetch: { throw MastodonError.notFound })
+		await unread.refresh()
+		#expect(unread.count == nil)
+	}
+
+	@Test func keepsTheCountWhenOffline() async {
+		nonisolated(unsafe) var fail = false
+		let unread = UnreadNotifications(fetch: {
+			if fail { throw MastodonError.offline }
+			return 2
+		})
+		await unread.refresh()
+		fail = true
+		await unread.refresh()
+		#expect(unread.count == 2)
+	}
+
+	@Test func acceptsAndDeclinesFollowRequests() async throws {
+		let transport = FakeTransport()
+		await transport.respond(to: .post, "/api/v1/follow_requests/7/authorize", json: #"{"id":"7","followed_by":true}"#)
+		await transport.respond(to: .post, "/api/v1/follow_requests/8/reject", json: #"{"id":"8","followed_by":false}"#)
+		let client = MastodonClient(instance: URL(string: "https://home.example")!, accessToken: "t", transport: transport)
+		#expect(try await client.acceptFollowRequest(accountID: "7").followedBy == true)
+		#expect(try await client.declineFollowRequest(accountID: "8").followedBy == false)
+	}
+}

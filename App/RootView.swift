@@ -44,21 +44,43 @@ struct RootView: View {
 }
 
 /// The signed-in app: one tab per timeline, each with its own navigation.
+/// The Notifications tab's badge is the unread count.
 private struct MainTabs: View {
 	let account: SignedInAccount
 	let services: AppServices
+	@State private var unread: UnreadNotifications
+	@State private var tab = MainTab.home
+	@Environment(\.scenePhase) private var scenePhase
+
+	private enum MainTab: Hashable {
+		case home, notifications
+	}
+
+	init(account: SignedInAccount, services: AppServices) {
+		self.account = account
+		self.services = services
+		_unread = State(initialValue: UnreadNotifications(client: account.client(transport: services.transport, userAgent: services.userAgent)))
+	}
 
 	var body: some View {
-		TabView {
-			Tab("Home", systemImage: "house") {
+		TabView(selection: $tab) {
+			Tab("Home", systemImage: "house", value: MainTab.home) {
 				NavigationStack {
 					HomeTimelineView(account: account, services: services)
 				}
 			}
-			Tab("Notifications", systemImage: "bell") {
+			Tab("Notifications", systemImage: "bell", value: MainTab.notifications) {
 				NavigationStack {
-					NotificationsView(account: account, services: services)
+					NotificationsView(account: account, services: services, unread: unread)
 				}
+			}
+			.badge(unread.count ?? 0)
+		}
+		.task { await unread.refresh() }
+		.onChange(of: tab) { Task { await unread.refresh() } }
+		.onChange(of: scenePhase) { _, phase in
+			if phase == .active {
+				Task { await unread.refresh() }
 			}
 		}
 	}
