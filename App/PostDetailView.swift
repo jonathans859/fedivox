@@ -7,14 +7,17 @@ import UIKit
 /// replies. The post is drawn in full (picture and name, text with its links
 /// in place, pictures, poll, link preview, time, counts, buttons). With
 /// VoiceOver it's one element like the posts around it, with everything else
-/// as named actions. The earlier posts go above it as soon as they load, and
-/// VoiceOver is then moved onto it.
+/// as named actions. It's shown first, so VoiceOver lands on it, and the
+/// earlier posts go above it as soon as both have happened.
 struct PostDetailView: View {
 	@State private var model: PostDetailModel
 	@State private var revealed: Bool
 	/// The screen opened from here: a profile, a list, another post.
 	@State private var route: Route?
 	@State private var showsAncestors = false
+	@State private var threadLoaded = false
+	/// VoiceOver has been on the post (or gave up being asked).
+	@State private var landed = false
 	@AccessibilityFocusState private var postFocused: Bool
 	@State private var showingLinks = false
 	@State private var choosingProfile = false
@@ -51,26 +54,33 @@ struct PostDetailView: View {
 				}
 			}
 			.task {
-				let opened = ContinuousClock.now
 				async let refreshed: Void = model.refresh()
 				await model.loadThread()
-				if !model.ancestors.isEmpty, !Task.isCancelled {
-					var transaction = Transaction()
-					transaction.disablesAnimations = true
-					withTransaction(transaction) {
-						showsAncestors = true
-						proxy.scrollTo(Self.openedID, anchor: .top)
-					}
-					// Put VoiceOver on the post. Not in the first second: while
-					// the screen opens, VoiceOver picks its own first element
-					// and wins over the app.
-					let settled = max(ContinuousClock.now + .milliseconds(300), opened + .seconds(1))
-					try? await Task.sleep(until: settled)
-					if !Task.isCancelled {
-						postFocused = true
-					}
-				}
+				threadLoaded = true
+				placeAncestors(proxy)
 				await refreshed
+			}
+			.task {
+				// The post is the first element, so VoiceOver usually lands on
+				// it by itself. If it starts elsewhere, ask for the post once
+				// the opening animation is over (asked during it, VoiceOver
+				// ignores the app), then twice more.
+				guard voiceOverEnabled else { return }
+				let opened = ContinuousClock.now
+				for wait in [350, 600, 850] {
+					try? await Task.sleep(until: opened + .milliseconds(wait))
+					if Task.isCancelled || landed { return }
+					postFocused = true
+				}
+				try? await Task.sleep(until: opened + .milliseconds(1000))
+				landed = true
+				placeAncestors(proxy)
+			}
+			.onChange(of: postFocused) { _, focused in
+				if focused, !landed {
+					landed = true
+					placeAncestors(proxy)
+				}
 			}
 		}
 		.navigationTitle("Post")
@@ -92,6 +102,22 @@ struct PostDetailView: View {
 			ForEach(people, id: \.self) { person in
 				Button(person.label) { route = .profile(person.target) }
 			}
+		}
+	}
+
+	/// Puts the earlier posts above the opened one once they've loaded and,
+	/// with VoiceOver, once it's on the post, so its first focus isn't one
+	/// of them. Scrolled so the post stays where it was.
+	private func placeAncestors(_ proxy: ScrollViewProxy) {
+		guard threadLoaded, !showsAncestors, !model.ancestors.isEmpty, landed || !voiceOverEnabled else { return }
+		var transaction = Transaction()
+		transaction.disablesAnimations = true
+		withTransaction(transaction) {
+			showsAncestors = true
+			proxy.scrollTo(Self.openedID, anchor: .top)
+		}
+		if voiceOverEnabled {
+			postFocused = true
 		}
 	}
 
