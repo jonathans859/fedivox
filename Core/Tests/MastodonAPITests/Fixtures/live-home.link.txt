@@ -1,0 +1,1 @@
+<https://home.example/api/v1/timelines/home?limit=40&max_id=117788166702833851>; rel="next", <https://home.example/api/v1/timelines/home?limit=40&min_id=117789511060701825>; rel="prev"

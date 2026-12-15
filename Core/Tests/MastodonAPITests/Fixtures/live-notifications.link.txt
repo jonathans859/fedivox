@@ -1,0 +1,1 @@
+<https://home.example/api/v1/notifications?limit=40&max_id=170099>; rel="next", <https://home.example/api/v1/notifications?limit=40&min_id=171250>; rel="prev"
