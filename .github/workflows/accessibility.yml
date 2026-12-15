@@ -2,12 +2,11 @@ name: Accessibility audit
 
 # Opens every screen in the demo mode (sample data, no login) on a simulator
 # and runs Apple's accessibility audit: contrast, Dynamic Type, labels, hit
-# areas. Screenshots of each screen are uploaded too. It's 10-15 minutes on
-# 10x-billed macOS, so it runs on demand and once a week, not on every push.
+# areas: what a sighted or low-vision user would notice and VoiceOver doesn't
+# say. Screenshots of each screen are uploaded too. 10-15 minutes on 10x-billed
+# macOS, so it only runs when started (after a visual change, before a release).
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '0 6 * * 1'
 
 jobs:
   audit:

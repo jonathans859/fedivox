@@ -45,7 +45,10 @@ final class AuditTests: XCTestCase {
 		let app = XCUIApplication()
 		app.launchArguments = ["-demo-signed-out"]
 		app.launch()
-		XCTAssertTrue(app.textFields["Server"].waitForExistence(timeout: 10), "The sign-in screen shows")
+		let server = app.descendants(matching: .any).matching(identifier: "server").firstMatch
+		let found = server.waitForExistence(timeout: 10)
+		audit.saveScreenshot(of: app, named: "Sign in")
+		XCTAssertTrue(found, "The sign-in screen shows")
 		try audit.run(on: app, screen: "Sign in")
 		audit.assertClean()
 	}

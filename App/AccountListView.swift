@@ -101,7 +101,7 @@ private struct PersonRow: View {
 					.foregroundStyle(.primary)
 				Text("@" + handle)
 					.font(.subheadline)
-					.foregroundStyle(.secondary)
+					.foregroundStyle(Color.subtle)
 			}
 			Spacer(minLength: 0)
 		}

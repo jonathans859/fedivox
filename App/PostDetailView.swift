@@ -61,15 +61,17 @@ struct PostDetailView: View {
 				} label: {
 					Label(booster, systemImage: "arrow.2.squarepath")
 						.font(.footnote.weight(.medium))
+						.frame(minHeight: 44, alignment: .leading)
+						.contentShape(Rectangle())
 				}
 				.buttonStyle(.plain)
-				.foregroundStyle(.secondary)
+				.foregroundStyle(Color.subtle)
 			}
 			author(detail)
 			if let replyTo = detail.replyTo {
 				Text(replyTo)
 					.font(.footnote)
-					.foregroundStyle(.secondary)
+					.foregroundStyle(Color.subtle)
 			}
 			if let warning = detail.contentWarning {
 				contentWarning(warning)
@@ -92,7 +94,7 @@ struct PostDetailView: View {
 			}
 			Text(detail.facts.joined(separator: " "))
 				.font(.footnote)
-				.foregroundStyle(.secondary)
+				.foregroundStyle(Color.subtle)
 			Divider()
 			countsBar(detail)
 		}
@@ -111,7 +113,7 @@ struct PostDetailView: View {
 						.font(.headline)
 					Text(detail.authorHandle)
 						.font(.subheadline)
-						.foregroundStyle(.secondary)
+						.foregroundStyle(Color.subtle)
 				}
 				Spacer(minLength: 0)
 			}
@@ -195,7 +197,7 @@ struct PostDetailView: View {
 						Spacer()
 						if let share = option.share {
 							Text(share.formatted(.percent.precision(.fractionLength(0))))
-								.foregroundStyle(.secondary)
+								.foregroundStyle(Color.subtle)
 						}
 					}
 					if let share = option.share {
@@ -207,7 +209,7 @@ struct PostDetailView: View {
 			}
 			Text(poll.summary)
 				.font(.footnote)
-				.foregroundStyle(.secondary)
+				.foregroundStyle(Color.subtle)
 		}
 		.padding(12)
 		.background(RoundedRectangle(cornerRadius: 10).fill(Color(uiColor: .secondarySystemBackground)))
@@ -222,13 +224,13 @@ struct PostDetailView: View {
 				if !card.description.isEmpty {
 					Text(card.description)
 						.font(.subheadline)
-						.foregroundStyle(.secondary)
+						.foregroundStyle(Color.subtle)
 						.lineLimit(3)
 				}
 				if let host = card.url?.host() {
 					Text(host)
 						.font(.footnote)
-						.foregroundStyle(.secondary)
+						.foregroundStyle(Color.subtle)
 				}
 			}
 			.frame(maxWidth: .infinity, alignment: .leading)
@@ -270,7 +272,7 @@ struct PostDetailView: View {
 				.accessibilityAddTraits(.isButton)
 		} else {
 			label
-				.foregroundStyle(.secondary)
+				.foregroundStyle(Color.subtle)
 				.accessibilityElement(children: .ignore)
 				.accessibilityLabel(text)
 		}
@@ -345,7 +347,7 @@ private struct AttachmentPreview: View {
 			} else {
 				Image(systemName: attachment.plays ? "play.rectangle" : "photo")
 					.font(.title)
-					.foregroundStyle(.secondary)
+					.foregroundStyle(Color.subtle)
 			}
 			if attachment.plays {
 				Image(systemName: "play.circle.fill")

@@ -79,7 +79,7 @@ struct StatusRow: View {
 			if let booster = summary.booster {
 				Label(booster, systemImage: "arrow.2.squarepath")
 					.font(.footnote.weight(.medium))
-					.foregroundStyle(.secondary)
+					.foregroundStyle(Color.subtle)
 			}
 			if dynamicTypeSize.isAccessibilitySize {
 				// Too large for a picture beside the text: it goes on top.
@@ -100,7 +100,7 @@ struct StatusRow: View {
 			if let replyTo = summary.replyTo {
 				Text(replyTo)
 					.font(.footnote)
-					.foregroundStyle(.secondary)
+					.foregroundStyle(Color.subtle)
 			}
 			if let warning = summary.contentWarning {
 				Label(warning, systemImage: "exclamationmark.triangle")
@@ -121,7 +121,7 @@ struct StatusRow: View {
 					}
 				}
 				.font(.footnote)
-				.foregroundStyle(.secondary)
+				.foregroundStyle(Color.subtle)
 			}
 			counts
 		}
@@ -132,8 +132,8 @@ struct StatusRow: View {
 		if dynamicTypeSize.isAccessibilitySize {
 			VStack(alignment: .leading, spacing: 2) {
 				Text(summary.name).font(.headline)
-				Text(summary.handle).font(.subheadline).foregroundStyle(.secondary)
-				Text(summary.time).font(.subheadline).foregroundStyle(.secondary)
+				Text(summary.handle).font(.subheadline).foregroundStyle(Color.subtle)
+				Text(summary.time).font(.subheadline).foregroundStyle(Color.subtle)
 			}
 		} else {
 			HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -142,13 +142,13 @@ struct StatusRow: View {
 					.lineLimit(1)
 				Text(summary.handle)
 					.font(.subheadline)
-					.foregroundStyle(.secondary)
+					.foregroundStyle(Color.subtle)
 					.lineLimit(1)
 					.truncationMode(.middle)
 				Spacer(minLength: 8)
 				Text(summary.time)
 					.font(.subheadline)
-					.foregroundStyle(.secondary)
+					.foregroundStyle(Color.subtle)
 			}
 		}
 	}
@@ -160,7 +160,7 @@ struct StatusRow: View {
 			count(summary.favourites, systemImage: "star")
 		}
 		.font(.footnote)
-		.foregroundStyle(.secondary)
+		.foregroundStyle(Color.subtle)
 		.padding(.top, 2)
 	}
 

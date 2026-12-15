@@ -19,6 +19,7 @@ struct SignInView: View {
 					.font(.headline)
 					.accessibilityAddTraits(.isHeader)
 				TextField("Server", text: $model.server, prompt: Text("mastodon.social"))
+					.accessibilityIdentifier("server")
 					.textContentType(.URL)
 					.keyboardType(.URL)
 					.textInputAutocapitalization(.never)

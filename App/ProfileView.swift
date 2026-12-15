@@ -113,8 +113,7 @@ struct ProfileView: View {
 				.accessibilityIdentifier("profileName")
 			Text("@" + detail.handle)
 				.font(.subheadline)
-				.foregroundStyle(.secondary)
-				.textSelection(.enabled)
+				.foregroundStyle(Color.subtle)
 		}
 	}
 
@@ -140,7 +139,7 @@ struct ProfileView: View {
 		let row = VStack(alignment: .leading, spacing: 2) {
 			Text(field.name)
 				.font(.footnote.weight(.medium))
-				.foregroundStyle(.secondary)
+				.foregroundStyle(Color.subtle)
 			HStack(spacing: 4) {
 				Text(field.value)
 					.foregroundStyle(field.url == nil ? Color.primary : Color.accentColor)
@@ -177,7 +176,7 @@ struct ProfileView: View {
 	private func count(_ value: Int, _ title: String, _ singular: String, _ plural: String) -> some View {
 		HStack(alignment: .firstTextBaseline, spacing: 4) {
 			Text(value.formatted()).font(.headline)
-			Text(title).font(.subheadline).foregroundStyle(.secondary)
+			Text(title).font(.subheadline).foregroundStyle(Color.subtle)
 		}
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel("\(value.formatted()) \(value == 1 ? singular : plural)")
@@ -186,7 +185,7 @@ struct ProfileView: View {
 	private func dates(_ detail: ProfileDetail) -> some View {
 		Text([detail.joined, detail.lastPost].compactMap { $0 }.joined(separator: " "))
 			.font(.footnote)
-			.foregroundStyle(.secondary)
+			.foregroundStyle(Color.subtle)
 	}
 
 	/// The hashtags they feature, each opening the hashtag's page.

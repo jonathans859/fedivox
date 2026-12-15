@@ -39,7 +39,7 @@ final class AccessibilityAudit {
 
 	/// Saves the screen where CI uploads it, to look at the drawing without a
 	/// Mac. `TEST_RUNNER_SCREENSHOT_DIR` reaches the test as `SCREENSHOT_DIR`.
-	private func saveScreenshot(of app: XCUIApplication, named name: String) {
+	func saveScreenshot(of app: XCUIApplication, named name: String) {
 		guard let directory = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] else { return }
 		let url = URL(fileURLWithPath: directory).appendingPathComponent("\(name).png")
 		try? app.screenshot().pngRepresentation.write(to: url)
