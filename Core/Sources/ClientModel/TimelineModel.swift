@@ -2,9 +2,10 @@ import Foundation
 import MastodonAPI
 import Observation
 
-/// A timeline of posts, newest first: the first page, older pages as the
-/// person reaches the end, and refreshes that add newer posts above without
-/// replacing what's there, so the reading position can stay put.
+/// A timeline of posts, newest first: it opens at the saved reading position
+/// (or the newest posts), loads older pages as the person reaches the end,
+/// and refreshes by adding newer posts above without replacing anything, so
+/// the reading position stays put.
 @MainActor
 @Observable
 public final class TimelineModel {
@@ -23,9 +24,12 @@ public final class TimelineModel {
 	public private(set) var isRefreshing = false
 	/// A failed attempt to load older posts, shown at the end of the list.
 	public private(set) var olderProblem: String?
-	/// A short sentence for VoiceOver after a refresh ("3 new posts.", or why
-	/// it failed). The app announces it once, then clears it.
+	/// A short sentence for VoiceOver after a refresh ("3 new posts above.",
+	/// or why it failed). The app announces it once, then clears it.
 	public private(set) var announcement: String?
+	/// The post to put the reader on after loading: the saved reading
+	/// position. The app moves there once, then clears it.
+	public private(set) var positionToRestore: String?
 	/// The clock the labels are read against, moved on at each load so
 	/// "4 minutes ago" stays roughly right without rebuilding rows constantly.
 	public private(set) var now: Date
@@ -33,40 +37,41 @@ public final class TimelineModel {
 	public private(set) var lastUpdated: Date?
 
 	public static let emptyMessage = "No posts yet. Posts from people you follow show up here."
-	/// More missing posts than this many pages, and a refresh starts over
-	/// instead of filling the gap page by page.
+	/// More missing posts than this many pages, and a refresh starts over from
+	/// the newest page instead of filling the gap page by page.
 	static let maxNewerPages = 10
 
-	private let firstPage: @Sendable () async throws -> Page<Status>
-	private let pageAt: @Sendable (PageCursor<Status>) async throws -> Page<Status>
+	private let source: TimelineSource
 	private let clock: @Sendable () -> Date
+	/// How long the reading position has to stay put before it's saved.
+	private let saveDelay: Duration
 	private var older: PageCursor<Status>?
-	/// Posts newer than the newest shown (`min_id`), from the Link header.
+	/// Posts newer than the newest shown, from the Link header.
 	private var newer: PageCursor<Status>?
+	private var lastSavedPosition: String?
+	private var pendingPosition: String?
+	private var saveTask: Task<Void, Never>?
 
-	public init(
-		firstPage: @escaping @Sendable () async throws -> Page<Status>,
-		pageAt: @escaping @Sendable (PageCursor<Status>) async throws -> Page<Status>,
-		clock: @escaping @Sendable () -> Date = { Date() }
-	) {
-		self.firstPage = firstPage
-		self.pageAt = pageAt
+	public init(source: TimelineSource, saveDelay: Duration = .seconds(3), clock: @escaping @Sendable () -> Date = { Date() }) {
+		self.source = source
+		self.saveDelay = saveDelay
 		self.clock = clock
 		self.now = clock()
 	}
 
 	/// The home timeline of a signed-in account.
-	public convenience init(home client: MastodonClient) {
-		self.init(
-			firstPage: { try await client.homeTimeline(limit: 40) },
-			pageAt: { try await client.page($0) }
-		)
+	public convenience init(home client: MastodonClient, syncReadPosition: Bool = true) {
+		self.init(source: .home(client, syncReadPosition: syncReadPosition))
 	}
 
 	public var hasOlder: Bool { older != nil }
 
 	public func clearAnnouncement() {
 		announcement = nil
+	}
+
+	public func clearPositionToRestore() {
+		positionToRestore = nil
 	}
 
 	/// True when the timeline hasn't been updated for `interval` seconds, for
@@ -81,12 +86,21 @@ public final class TimelineModel {
 		templates.label(for: status, in: TextEnvironment(settings: settings, now: now))
 	}
 
-	/// The first load. Does nothing once something is loaded.
+	// MARK: Loading
+
+	/// The first load: at the saved reading position when there is one, with
+	/// the unread posts above it, otherwise the newest posts. Does nothing
+	/// once something is loaded.
 	public func loadIfNeeded() async {
 		guard phase == .initial || isFailed else { return }
 		phase = .loading
 		do {
-			try await replaceWithFirstPage()
+			if let position = await savedPosition(), try await load(at: position) {
+				positionToRestore = position
+				lastSavedPosition = position
+			} else {
+				try await replaceWithNewest()
+			}
 		} catch is CancellationError {
 			phase = .initial
 		} catch {
@@ -107,7 +121,7 @@ public final class TimelineModel {
 		isRefreshing = true
 		defer { isRefreshing = false }
 		do {
-			let added = try await addNewer()
+			let added = try await addNewer(startingOverWhenFarBehind: true)
 			now = clock()
 			lastUpdated = now
 			if added > 0 {
@@ -134,9 +148,8 @@ public final class TimelineModel {
 		olderProblem = nil
 		defer { isLoadingOlder = false }
 		do {
-			let page = try await pageAt(cursor)
-			let known = Set(statuses.map(\.id))
-			statuses.append(contentsOf: page.items.filter { !known.contains($0.id) })
+			let page = try await source.load(.page(cursor))
+			append(page.items)
 			older = page.next
 			now = clock()
 		} catch is CancellationError {
@@ -145,13 +158,89 @@ public final class TimelineModel {
 		}
 	}
 
+	// MARK: Reading position
+
+	/// The post the person has reached (the top of what they're reading).
+	/// Saved once it stays put for a few seconds, so scrolling past posts
+	/// doesn't send a save for each one.
+	public func reached(_ id: String) {
+		guard source.saveReadPosition != nil, phase == .loaded else { return }
+		guard id != lastSavedPosition else {
+			// Back where the saved position already is: drop a save that was
+			// waiting for a post passed on the way.
+			pendingPosition = nil
+			saveTask?.cancel()
+			return
+		}
+		pendingPosition = id
+		saveTask?.cancel()
+		let delay = saveDelay
+		saveTask = Task { [weak self] in
+			try? await Task.sleep(for: delay)
+			guard !Task.isCancelled else { return }
+			await self?.saveReadPosition()
+		}
+	}
+
+	/// Saves a waiting position now, for when the app goes to the background.
+	public func saveReadPosition() async {
+		saveTask?.cancel()
+		saveTask = nil
+		guard let id = pendingPosition, id != lastSavedPosition, let save = source.saveReadPosition else { return }
+		pendingPosition = nil
+		do {
+			try await save(id)
+			lastSavedPosition = id
+		} catch {
+			// Background sync: a failure only means the next save carries
+			// the position. Nothing to tell the reader.
+			if pendingPosition == nil { pendingPosition = id }
+		}
+	}
+
+	// MARK: Private
+
 	private var isFailed: Bool {
 		if case .failed = phase { return true }
 		return false
 	}
 
-	private func replaceWithFirstPage() async throws {
-		let page = try await firstPage()
+	/// The saved position, or nil when there's none or it can't be read:
+	/// starting at the newest posts beats not starting at all.
+	private func savedPosition() async -> String? {
+		guard let readPosition = source.readPosition else { return nil }
+		return try? await readPosition()
+	}
+
+	/// The saved post, the posts older than it below, and the unread posts
+	/// above. False when the post is gone, so the caller starts at the newest.
+	private func load(at id: String) async throws -> Bool {
+		async let marked = source.status(id)
+		async let below = source.load(.olderThan(id))
+		let post: Status
+		do {
+			post = try await marked
+		} catch MastodonError.notFound {
+			_ = try? await below
+			return false
+		}
+		let page = try await below
+		statuses = [post]
+		append(page.items)
+		older = page.next
+		newer = nil
+		olderProblem = nil
+		phase = .loaded
+		// Unread posts above. A very long gap stays open at the top; the next
+		// refresh carries on from there instead of losing the place.
+		_ = try await addNewer(startingOverWhenFarBehind: false)
+		now = clock()
+		lastUpdated = now
+		return true
+	}
+
+	private func replaceWithNewest() async throws {
+		let page = try await source.load(.newest)
 		statuses = page.items
 		older = page.next
 		newer = page.previous
@@ -161,17 +250,22 @@ public final class TimelineModel {
 		phase = .loaded
 	}
 
+	private func append(_ items: [Status]) {
+		let known = Set(statuses.map(\.id))
+		statuses.append(contentsOf: items.filter { !known.contains($0.id) })
+	}
+
 	/// Follows `min_id` pages until there's nothing newer. Each page holds the
 	/// posts right after the newest one shown, newest first.
-	private func addNewer() async throws -> Int {
-		guard var cursor = newer else {
-			let before = Set(statuses.map(\.id))
-			try await replaceWithFirstPage()
-			return statuses.count { !before.contains($0.id) }
+	private func addNewer(startingOverWhenFarBehind: Bool) async throws -> Int {
+		guard let top = statuses.first?.id else {
+			try await replaceWithNewest()
+			return statuses.count
 		}
+		var request = newer.map(TimelineRequest.page) ?? .newerThan(top)
 		var added = 0
 		for _ in 0..<Self.maxNewerPages {
-			let page = try await pageAt(cursor)
+			let page = try await source.load(request)
 			let known = Set(statuses.map(\.id))
 			let fresh = page.items.filter { !known.contains($0.id) }
 			guard !fresh.isEmpty else { return added }
@@ -179,13 +273,16 @@ public final class TimelineModel {
 			added += fresh.count
 			// An empty page carries no Link header, so only move on when the
 			// server gave a new cursor.
-			guard let next = page.previous else { return added }
-			cursor = next
+			guard let next = page.previous else {
+				newer = nil
+				return added
+			}
 			newer = next
+			request = .page(next)
 		}
-		// Too far behind to fill page by page: start from the newest page.
+		guard startingOverWhenFarBehind else { return added }
 		let before = Set(statuses.map(\.id))
-		try await replaceWithFirstPage()
+		try await replaceWithNewest()
 		return statuses.count { !before.contains($0.id) }
 	}
 

@@ -11,6 +11,12 @@ struct HomeTimelineView: View {
 	/// Posts currently on screen, to find the one at the top before newer
 	/// posts are inserted above it.
 	@State private var visibleIDs: Set<String> = []
+	/// The post to return to once the refresh spinner has gone.
+	@State private var anchorAfterRefresh: String?
+	/// True while moving to the saved position, when what's on screen isn't
+	/// what the person has read.
+	@State private var isRepositioning = false
+	@AccessibilityFocusState private var focusedPost: String?
 	@Environment(\.scenePhase) private var scenePhase
 
 	/// Coming back after this long refreshes the timeline.
@@ -85,6 +91,7 @@ struct HomeTimelineView: View {
 				ForEach(timeline.statuses, id: \.id) { status in
 					StatusRow(status: status, label: timeline.label(for: status, templates: .default, settings: .default))
 						.id(status.id)
+						.accessibilityFocused($focusedPost, equals: status.id)
 						.onAppear {
 							visibleIDs.insert(status.id)
 							if status.id == timeline.statuses.last?.id {
@@ -96,26 +103,69 @@ struct HomeTimelineView: View {
 				footer
 			}
 			.listStyle(.plain)
-			.refreshable { await refreshKeepingPosition(proxy) }
+			.refreshable {
+				// Only the loading happens while the spinner shows. Moving back
+				// to the reading position waits until it has gone: scrolling
+				// while it's still on screen leaves it stuck there.
+				let anchor = topVisibleID
+				if await timeline.refresh() > 0, let anchor {
+					anchorAfterRefresh = anchor
+				}
+			}
+			.task(id: anchorAfterRefresh) {
+				guard let anchor = anchorAfterRefresh else { return }
+				try? await Task.sleep(for: .milliseconds(400))
+				move(to: anchor, proxy)
+				anchorAfterRefresh = nil
+			}
+			.task(id: timeline.positionToRestore) {
+				// Opening at the saved reading position: the newest posts show
+				// for a moment first, and must not count as read.
+				guard let position = timeline.positionToRestore else { return }
+				isRepositioning = true
+				try? await Task.sleep(for: .milliseconds(100))
+				move(to: position, proxy)
+				try? await Task.sleep(for: .milliseconds(200))
+				focusedPost = position
+				timeline.clearPositionToRestore()
+				isRepositioning = false
+			}
+			.onChange(of: topVisibleID) { _, id in
+				if let id, !isRepositioning, anchorAfterRefresh == nil {
+					timeline.reached(id)
+				}
+			}
 			.onChange(of: scenePhase) { _, phase in
-				if phase == .active, timeline.isStale(after: Self.staleAfter) {
-					Task { await refreshKeepingPosition(proxy, quiet: true) }
+				switch phase {
+				case .active where timeline.isStale(after: Self.staleAfter):
+					Task {
+						let anchor = topVisibleID
+						if await timeline.refresh(quiet: true) > 0, let anchor {
+							move(to: anchor, proxy)
+						}
+					}
+				case .background:
+					Task { await timeline.saveReadPosition() }
+				default:
+					break
 				}
 			}
 		}
 	}
 
-	/// Adds newer posts above and keeps the post that was at the top where it
-	/// was, so reading carries on from the same place. VoiceOver focus stays
-	/// on its post by itself; this keeps the screen from jumping too.
-	private func refreshKeepingPosition(_ proxy: ScrollViewProxy, quiet: Bool = false) async {
-		let anchor = timeline.statuses.first { visibleIDs.contains($0.id) }?.id
-		let added = await timeline.refresh(quiet: quiet)
-		guard added > 0, let anchor, timeline.statuses.contains(where: { $0.id == anchor }) else { return }
+	/// The newest post on screen: where the reader is.
+	private var topVisibleID: String? {
+		timeline.statuses.first { visibleIDs.contains($0.id) }?.id
+	}
+
+	/// Puts a post at the top of the screen without animation. VoiceOver focus
+	/// stays on its post by itself; this keeps the screen in step.
+	private func move(to id: String, _ proxy: ScrollViewProxy) {
+		guard timeline.statuses.contains(where: { $0.id == id }) else { return }
 		var transaction = Transaction()
 		transaction.disablesAnimations = true
 		withTransaction(transaction) {
-			proxy.scrollTo(anchor, anchor: .top)
+			proxy.scrollTo(id, anchor: .top)
 		}
 	}
 

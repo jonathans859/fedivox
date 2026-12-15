@@ -30,9 +30,28 @@ public struct MastodonClient: Sendable {
 		try await get("/api/v2/instance")
 	}
 
-	/// The newest page of the home timeline. `limit` is capped at 40 by the server.
-	public func homeTimeline(limit: Int? = nil) async throws -> Page<Status> {
-		try await page(url(for: "/api/v1/timelines/home", query: limitQuery(limit)))
+	/// A page of the home timeline, newest first: the newest posts, those
+	/// older than `maxID`, or those right after `minID` (the oldest of the
+	/// newer ones). `limit` is capped at 40 by the server.
+	public func homeTimeline(limit: Int? = nil, maxID: String? = nil, minID: String? = nil) async throws -> Page<Status> {
+		var query = limitQuery(limit)
+		if let maxID { query.append(URLQueryItem(name: "max_id", value: maxID)) }
+		if let minID { query.append(URLQueryItem(name: "min_id", value: minID)) }
+		return try await page(url(for: "/api/v1/timelines/home", query: query))
+	}
+
+	/// The saved reading positions, by timeline name. Timelines without one
+	/// are missing from the answer.
+	public func markers(_ timelines: [MarkerTimeline]) async throws -> [String: Marker] {
+		try await get("/api/v1/markers", query: timelines.map { URLQueryItem(name: "timeline[]", value: $0.rawValue) })
+	}
+
+	/// Saves where reading stopped. Throws `.unexpectedStatus(409, …)` when
+	/// another app saved at the same moment; the next save wins anyway.
+	@discardableResult
+	public func saveMarker(_ timeline: MarkerTimeline, lastReadID: String) async throws -> Marker? {
+		let saved: [String: Marker] = try await postForm("/api/v1/markers", fields: [("\(timeline.rawValue)[last_read_id]", lastReadID)])
+		return saved[timeline.rawValue]
 	}
 
 	public func status(id: String) async throws -> Status {

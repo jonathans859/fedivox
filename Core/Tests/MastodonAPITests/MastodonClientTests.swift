@@ -244,3 +244,54 @@ private func timelineJSON() throws -> String {
 		#expect(!MastodonError.invalidResponse(detail: "keyNotFound").message(now: now).contains("keyNotFound"))
 	}
 }
+
+@Suite struct MarkerTests {
+	private let server = URL(string: "https://example.social")!
+
+	/// The shape someplace.social returned on 2026-12-15 (glitch-soc 5.0).
+	private let markersJSON = #"""
+		{"notifications":{"last_read_id":"171250","version":5559,"updated_at":"2026-12-14T20:42:17.317Z"},
+		"home":{"last_read_id":"117789906696721466","version":26111,"updated_at":"2026-12-15T10:47:49.455Z"}}
+		"""#
+
+	@Test func readsMarkers() async throws {
+		let transport = FakeTransport()
+		await transport.respond(to: .get, "/api/v1/markers", json: markersJSON)
+		let client = MastodonClient(instance: server, accessToken: "t", transport: transport)
+		let markers = try await client.markers([.home, .notifications])
+		#expect(markers["home"]?.lastReadID == "117789906696721466")
+		#expect(markers["home"]?.version == 26111)
+		#expect(markers["notifications"]?.lastReadID == "171250")
+		let query = await transport.requests.first?.url.query?.removingPercentEncoding
+		#expect(query == "timeline[]=home&timeline[]=notifications")
+	}
+
+	@Test func savesAMarker() async throws {
+		let transport = FakeTransport()
+		await transport.respond(to: .post, "/api/v1/markers", json: #"{"home":{"last_read_id":"42","version":2,"updated_at":"2026-12-15T11:00:00.000Z"}}"#)
+		let client = MastodonClient(instance: server, accessToken: "t", transport: transport)
+		let saved = try await client.saveMarker(.home, lastReadID: "42")
+		#expect(saved?.lastReadID == "42")
+		let body = await transport.requests.first.map { String(decoding: $0.body ?? Data(), as: UTF8.self) }
+		#expect(body == "home%5Blast_read_id%5D=42")
+	}
+
+	@Test func aConflictIsATypedError() async throws {
+		let transport = FakeTransport()
+		await transport.respond(to: .post, "/api/v1/markers", json: #"{"error":"Conflict during update, please try again"}"#, status: 409)
+		let client = MastodonClient(instance: server, accessToken: "t", transport: transport)
+		await #expect(throws: MastodonError.unexpectedStatus(statusCode: 409, serverMessage: "Conflict during update, please try again")) {
+			try await client.saveMarker(.home, lastReadID: "42")
+		}
+	}
+
+	@Test func timelinePagesAroundAPost() async throws {
+		let transport = FakeTransport()
+		await transport.respond(to: .get, "/api/v1/timelines/home", json: "[]")
+		let client = MastodonClient(instance: server, accessToken: "t", transport: transport)
+		_ = try await client.homeTimeline(limit: 40, maxID: "100")
+		_ = try await client.homeTimeline(minID: "100")
+		let queries = await transport.requests.map { $0.url.query ?? "" }
+		#expect(queries == ["limit=40&max_id=100", "min_id=100"])
+	}
+}

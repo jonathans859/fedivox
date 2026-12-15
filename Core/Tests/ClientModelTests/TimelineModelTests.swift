@@ -25,7 +25,7 @@ import Testing
 	}
 
 	private func model(_ transport: FakeTransport) -> TimelineModel {
-		TimelineModel(home: MastodonClient(instance: server, accessToken: "t", transport: transport))
+		TimelineModel(home: MastodonClient(instance: server, accessToken: "t", transport: transport), syncReadPosition: false)
 	}
 
 	@Test func loadsTheFirstPage() async throws {
@@ -121,11 +121,8 @@ import Testing
 		let statuses = try MastodonJSON.decoder().decode([Status].self, from: TestFixtures.data("live-home"))
 		let first = try #require(statuses.first)
 		let loadTime = first.displayed.createdAt.addingTimeInterval(5 * 60)
-		let timeline = TimelineModel(
-			firstPage: { try await MastodonClient(instance: URL(string: "https://home.example")!, transport: transport).homeTimeline() },
-			pageAt: { _ in Page(items: []) },
-			clock: { loadTime }
-		)
+		let client = MastodonClient(instance: URL(string: "https://home.example")!, transport: transport)
+		let timeline = TimelineModel(source: .home(client, syncReadPosition: false), clock: { loadTime })
 		await timeline.loadIfNeeded()
 		let label = timeline.label(for: first, templates: .default, settings: .default)
 		#expect(label.contains("5 minutes ago"), "\(label)")
@@ -157,6 +154,26 @@ private final class ScriptedPages: @unchecked Sendable {
 		lock.withLock { requested.append(query) }
 		let minID = query.split(separator: "=").last.flatMap { Int($0) } ?? 0
 		return newer(minID)
+	}
+
+	func load(_ request: TimelineRequest) -> Page<Status> {
+		switch request {
+		case .newest: first()
+		case .page(let cursor): page(cursor)
+		case .newerThan(let id): page(PageCursor(url: URL(string: "https://home.example/api/v1/timelines/home?min_id=\(id)")!))
+		case .olderThan(let id):
+			lock.withLock {
+				requested.append("max_id=\(id)")
+				return Page(items: [])
+			}
+		}
+	}
+
+	var source: TimelineSource {
+		TimelineSource(load: { self.load($0) }, status: { id in
+			guard let post = posts([Int(id) ?? 0]).first else { throw MastodonError.notFound }
+			return post
+		})
 	}
 }
 
@@ -191,7 +208,7 @@ private func page(_ ids: [Int], older: Int? = nil) -> Page<Status> {
 @MainActor
 @Suite struct TimelineRefreshTests {
 	private func timeline(_ pages: ScriptedPages, clock: @escaping @Sendable () -> Date = { Date() }) -> TimelineModel {
-		TimelineModel(firstPage: { pages.first() }, pageAt: { pages.page($0) }, clock: clock)
+		TimelineModel(source: pages.source, clock: clock)
 	}
 
 	@Test func newerPostsAreAddedAboveWithoutReplacingAnything() async {
@@ -250,7 +267,7 @@ private func page(_ ids: [Int], older: Int? = nil) -> Page<Status> {
 		let transport = FakeTransport()
 		let link = try TestFixtures.text("live-home.link").trimmingCharacters(in: .whitespacesAndNewlines)
 		await transport.respond(to: .get, "/api/v1/timelines/home", with: HTTPResponse(statusCode: 200, headers: ["Link": link], body: try TestFixtures.data("live-home")))
-		let model = TimelineModel(home: MastodonClient(instance: URL(string: "https://home.example")!, transport: transport))
+		let model = TimelineModel(home: MastodonClient(instance: URL(string: "https://home.example")!, transport: transport), syncReadPosition: false)
 		await model.loadIfNeeded()
 		await transport.fail(.get, "/api/v1/timelines/home", with: .offline)
 		await model.refresh(quiet: true)
