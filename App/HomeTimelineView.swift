@@ -8,6 +8,13 @@ struct HomeTimelineView: View {
 	let services: AppServices
 	@State private var timeline: TimelineModel
 	@State private var confirmingSignOut = false
+	/// Posts currently on screen, to find the one at the top before newer
+	/// posts are inserted above it.
+	@State private var visibleIDs: Set<String> = []
+	@Environment(\.scenePhase) private var scenePhase
+
+	/// Coming back after this long refreshes the timeline.
+	private static let staleAfter: TimeInterval = 5 * 60
 
 	init(account: SignedInAccount, services: AppServices) {
 		self.account = account
@@ -35,11 +42,14 @@ struct HomeTimelineView: View {
 				}
 			}
 			.task { await timeline.loadIfNeeded() }
-			.onChange(of: timeline.refreshProblem) { _, problem in
-				// The posts stay, so nothing on screen changes: say why.
-				if let problem {
-					AccessibilityNotification.Announcement(problem).post()
-					timeline.clearRefreshProblem()
+			.onChange(of: timeline.announcement) { _, announcement in
+				// Newer posts go above the reading position, out of sight, and
+				// a failed refresh changes nothing on screen: say what happened.
+				if let announcement {
+					var text = AttributedString(announcement)
+					text.accessibilitySpeechAnnouncementPriority = .low
+					AccessibilityNotification.Announcement(text).post()
+					timeline.clearAnnouncement()
 				}
 			}
 	}
@@ -70,19 +80,43 @@ struct HomeTimelineView: View {
 	}
 
 	private var list: some View {
-		List {
-			ForEach(timeline.statuses, id: \.id) { status in
-				StatusRow(status: status, label: timeline.label(for: status, templates: .default, settings: .default))
-					.onAppear {
-						if status.id == timeline.statuses.last?.id {
-							Task { await timeline.loadOlder() }
+		ScrollViewReader { proxy in
+			List {
+				ForEach(timeline.statuses, id: \.id) { status in
+					StatusRow(status: status, label: timeline.label(for: status, templates: .default, settings: .default))
+						.id(status.id)
+						.onAppear {
+							visibleIDs.insert(status.id)
+							if status.id == timeline.statuses.last?.id {
+								Task { await timeline.loadOlder() }
+							}
 						}
-					}
+						.onDisappear { visibleIDs.remove(status.id) }
+				}
+				footer
 			}
-			footer
+			.listStyle(.plain)
+			.refreshable { await refreshKeepingPosition(proxy) }
+			.onChange(of: scenePhase) { _, phase in
+				if phase == .active, timeline.isStale(after: Self.staleAfter) {
+					Task { await refreshKeepingPosition(proxy, quiet: true) }
+				}
+			}
 		}
-		.listStyle(.plain)
-		.refreshable { await timeline.refresh() }
+	}
+
+	/// Adds newer posts above and keeps the post that was at the top where it
+	/// was, so reading carries on from the same place. VoiceOver focus stays
+	/// on its post by itself; this keeps the screen from jumping too.
+	private func refreshKeepingPosition(_ proxy: ScrollViewProxy, quiet: Bool = false) async {
+		let anchor = timeline.statuses.first { visibleIDs.contains($0.id) }?.id
+		let added = await timeline.refresh(quiet: quiet)
+		guard added > 0, let anchor, timeline.statuses.contains(where: { $0.id == anchor }) else { return }
+		var transaction = Transaction()
+		transaction.disablesAnimations = true
+		withTransaction(transaction) {
+			proxy.scrollTo(anchor, anchor: .top)
+		}
 	}
 
 	/// The end of the list: loading, a failure with a retry, or a button that

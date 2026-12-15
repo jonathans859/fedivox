@@ -3,6 +3,7 @@ import MastodonAPI
 import TestFixtures
 import Testing
 @testable import ClientModel
+@testable import MastodonAPI
 
 @MainActor
 @Suite struct TimelineModelTests {
@@ -87,12 +88,13 @@ import Testing
 		let timeline = model(transport)
 		await timeline.loadIfNeeded()
 		await transport.fail(.get, "/api/v1/timelines/home", with: .timedOut)
-		await timeline.refresh()
+		let added = await timeline.refresh()
+		#expect(added == 0)
 		#expect(timeline.statuses.count == 40)
 		#expect(timeline.phase == .loaded)
-		#expect(timeline.refreshProblem == MastodonError.timedOut.message)
-		timeline.clearRefreshProblem()
-		#expect(timeline.refreshProblem == nil)
+		#expect(timeline.announcement == MastodonError.timedOut.message)
+		timeline.clearAnnouncement()
+		#expect(timeline.announcement == nil)
 	}
 
 	@Test func aFailedOlderPageIsReportedAtTheEnd() async throws {
@@ -127,5 +129,185 @@ import Testing
 		await timeline.loadIfNeeded()
 		let label = timeline.label(for: first, templates: .default, settings: .default)
 		#expect(label.contains("5 minutes ago"), "\(label)")
+	}
+
+}
+
+/// Pages answered by cursor, for the refresh logic.
+private final class ScriptedPages: @unchecked Sendable {
+	private let lock = NSLock()
+	private var firstPages: [Page<Status>]
+	private let newer: (_ minID: Int) -> Page<Status>
+	private(set) var requested: [String] = []
+
+	init(first: [Page<Status>], newer: @escaping (_ minID: Int) -> Page<Status>) {
+		self.firstPages = first
+		self.newer = newer
+	}
+
+	func first() -> Page<Status> {
+		lock.withLock {
+			requested.append("first")
+			return firstPages.count > 1 ? firstPages.removeFirst() : firstPages[0]
+		}
+	}
+
+	func page(_ cursor: PageCursor<Status>) -> Page<Status> {
+		let query = cursor.url.query ?? ""
+		lock.withLock { requested.append(query) }
+		let minID = query.split(separator: "=").last.flatMap { Int($0) } ?? 0
+		return newer(minID)
+	}
+}
+
+private func cursor(_ query: String) -> PageCursor<Status> {
+	PageCursor(url: URL(string: "https://home.example/api/v1/timelines/home?\(query)")!)
+}
+
+/// Captured posts given the ids asked for, newest first.
+private func posts(_ ids: [Int]) -> [Status] {
+	guard let data = try? TestFixtures.data("live-home"),
+		let all = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]]
+	else { return [] }
+	let objects = ids.enumerated().map { index, id -> [String: Any] in
+		var object = all[index % all.count]
+		object["id"] = String(id)
+		return object
+	}
+	guard let json = try? JSONSerialization.data(withJSONObject: objects) else { return [] }
+	return (try? MastodonJSON.decoder().decode([Status].self, from: json)) ?? []
+}
+
+/// A page of the given ids whose `previous` cursor asks for posts newer than
+/// the first id, like the server's Link header.
+private func page(_ ids: [Int], older: Int? = nil) -> Page<Status> {
+	Page(
+		items: posts(ids),
+		next: older.map { cursor("max_id=\($0)") },
+		previous: ids.first.map { cursor("min_id=\($0)") }
+	)
+}
+
+@MainActor
+@Suite struct TimelineRefreshTests {
+	private func timeline(_ pages: ScriptedPages, clock: @escaping @Sendable () -> Date = { Date() }) -> TimelineModel {
+		TimelineModel(firstPage: { pages.first() }, pageAt: { pages.page($0) }, clock: clock)
+	}
+
+	@Test func newerPostsAreAddedAboveWithoutReplacingAnything() async {
+		let pages = ScriptedPages(first: [page([10, 9, 8], older: 8)]) { minID in
+			minID == 10 ? page([13, 12, 11]) : Page(items: [])
+		}
+		let model = timeline(pages)
+		await model.loadIfNeeded()
+		let added = await model.refresh()
+		#expect(added == 3)
+		#expect(model.statuses.map(\.id) == ["13", "12", "11", "10", "9", "8"])
+		#expect(model.announcement == "3 new posts above.")
+		#expect(model.hasOlder)
+		#expect(pages.requested == ["first", "min_id=10", "min_id=13"])
+	}
+
+	@Test func manyNewPostsArriveOverSeveralPages() async {
+		let pages = ScriptedPages(first: [page([10, 9])]) { minID in
+			switch minID {
+			case 10: page([12, 11])
+			case 12: page([14, 13])
+			default: Page(items: [])
+			}
+		}
+		let model = timeline(pages)
+		await model.loadIfNeeded()
+		await model.refresh()
+		#expect(model.statuses.map(\.id) == ["14", "13", "12", "11", "10", "9"])
+		#expect(model.announcement == "4 new posts above.")
+	}
+
+	@Test func nothingNewIsSaid() async {
+		let pages = ScriptedPages(first: [page([10, 9])]) { _ in Page(items: []) }
+		let model = timeline(pages)
+		await model.loadIfNeeded()
+		#expect(await model.refresh() == 0)
+		#expect(model.statuses.map(\.id) == ["10", "9"])
+		#expect(model.announcement == "No new posts.")
+	}
+
+	@Test func aQuietRefreshOnlySpeaksAboutNewPosts() async {
+		var newest = 10
+		let pages = ScriptedPages(first: [page([10, 9])]) { minID in
+			minID < newest ? page([newest]) : Page(items: [])
+		}
+		let model = timeline(pages)
+		await model.loadIfNeeded()
+		await model.refresh(quiet: true)
+		#expect(model.announcement == nil)
+		newest = 11
+		await model.refresh(quiet: true)
+		#expect(model.announcement == "1 new post above.")
+	}
+
+	@Test func aQuietRefreshThatFailsSaysNothing() async throws {
+		let transport = FakeTransport()
+		let link = try TestFixtures.text("live-home.link").trimmingCharacters(in: .whitespacesAndNewlines)
+		await transport.respond(to: .get, "/api/v1/timelines/home", with: HTTPResponse(statusCode: 200, headers: ["Link": link], body: try TestFixtures.data("live-home")))
+		let model = TimelineModel(home: MastodonClient(instance: URL(string: "https://home.example")!, transport: transport))
+		await model.loadIfNeeded()
+		await transport.fail(.get, "/api/v1/timelines/home", with: .offline)
+		await model.refresh(quiet: true)
+		#expect(model.announcement == nil)
+		#expect(model.statuses.count == 40)
+	}
+
+	@Test func oneNewPostIsSingular() async {
+		let pages = ScriptedPages(first: [page([10])]) { minID in minID == 10 ? page([11]) : Page(items: []) }
+		let model = timeline(pages)
+		await model.loadIfNeeded()
+		await model.refresh()
+		#expect(model.announcement == "1 new post above.")
+	}
+
+	@Test func fallingTooFarBehindStartsFromTheNewestPage() async {
+		// Every newer page is full, so the gap never closes.
+		let pages = ScriptedPages(first: [page([10, 9]), page([1_000, 999])]) { minID in
+			page([minID + 2, minID + 1])
+		}
+		let model = timeline(pages)
+		await model.loadIfNeeded()
+		await model.refresh()
+		#expect(model.statuses.map(\.id) == ["1000", "999"])
+		#expect(pages.requested.count == 2 + TimelineModel.maxNewerPages)
+	}
+
+	@Test func refreshingBeforeTheFirstLoadJustLoads() async {
+		let pages = ScriptedPages(first: [page([10, 9])]) { _ in Page(items: []) }
+		let model = timeline(pages)
+		await model.refresh()
+		#expect(model.phase == .loaded)
+		#expect(model.statuses.count == 2)
+		#expect(model.announcement == nil)
+	}
+
+	@Test func stalenessFollowsTheLastUpdate() async {
+		let start = Date(timeIntervalSince1970: 1_000_000)
+		let offset = OffsetClock()
+		let pages = ScriptedPages(first: [page([10])]) { _ in Page(items: []) }
+		let model = timeline(pages) { start.addingTimeInterval(offset.seconds) }
+		#expect(!model.isStale(after: 300))
+		await model.loadIfNeeded()
+		offset.seconds = 299
+		#expect(!model.isStale(after: 300))
+		offset.seconds = 301
+		#expect(model.isStale(after: 300))
+		await model.refresh()
+		#expect(!model.isStale(after: 300))
+	}
+}
+
+private final class OffsetClock: @unchecked Sendable {
+	private let lock = NSLock()
+	private var value: TimeInterval = 0
+	var seconds: TimeInterval {
+		get { lock.withLock { value } }
+		set { lock.withLock { value = newValue } }
 	}
 }
