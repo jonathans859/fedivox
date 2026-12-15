@@ -54,6 +54,8 @@ struct DemoTransport: HTTPTransport {
 		switch parts {
 		case ["api", "v1", "timelines", "home"]:
 			return Self.json("live-home")
+		case ["api", "v1", "notifications"]:
+			return Self.json("live-notifications")
 		case ["api", "v1", "markers"]:
 			return Self.json(text: "{}")
 		case let path where path.count == 5 && path.starts(with: ["api", "v1", "statuses"]) && (path[4] == "reblogged_by" || path[4] == "favourited_by"):

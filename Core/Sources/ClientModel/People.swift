@@ -42,14 +42,21 @@ public struct PersonChoice: Hashable, Sendable {
 	public var label: String
 	public var target: ProfileTarget
 
-	/// The author, the booster and everyone mentioned, each once.
-	public static func people(in status: Status, settings: TextSettings) -> [PersonChoice] {
+	/// The author, the booster and everyone mentioned, each once. For a
+	/// notification about the post, who did it comes first ("Bob, boosted
+	/// your post").
+	public static func people(in status: Status, notification: MastodonNotification? = nil, settings: TextSettings) -> [PersonChoice] {
 		let shown = status.displayed
 		var seen: Set<String> = []
 		var choices: [PersonChoice] = []
 		func add(_ label: String, _ target: ProfileTarget) {
 			guard let id = target.id, seen.insert(id).inserted else { return }
 			choices.append(PersonChoice(label: label, target: target))
+		}
+		if let notification {
+			let actor = notification.account
+			let name = SpokenText.name(actor.displayName, username: actor.username, emoji: settings.emojiInNames)
+			add("\(name), \(PostVariables.action(notification.type))", .local(actor))
 		}
 		let author = SpokenText.name(shown.account.displayName, username: shown.account.username, emoji: settings.emojiInNames)
 		add("\(author), author", .local(shown.account))

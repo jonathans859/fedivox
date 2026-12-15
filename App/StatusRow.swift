@@ -17,6 +17,10 @@ struct StatusRow: View {
 	var inThread = false
 	/// The post a thread was opened for.
 	var isCurrent = false
+	/// For a notification about the post: who did what, shown above it.
+	var notice: Notice?
+	/// For a notification: who did it is offered first among the profiles.
+	var notification: MastodonNotification?
 	/// Opens another screen: the post, a profile.
 	let navigate: (Route) -> Void
 
@@ -108,10 +112,28 @@ struct StatusRow: View {
 			}
 	}
 
+	/// "Alice favourited your post", with a symbol and when.
+	struct Notice {
+		let line: String
+		let systemImage: String
+		let time: String
+	}
+
 	// MARK: Drawing
 
 	private var content: some View {
 		VStack(alignment: .leading, spacing: 6) {
+			if let notice {
+				HStack(alignment: .firstTextBaseline, spacing: 4) {
+					Label(notice.line, systemImage: notice.systemImage)
+						.font(.subheadline.weight(.semibold))
+						.fixedSize(horizontal: false, vertical: true)
+					Spacer(minLength: 8)
+					Text(notice.time)
+						.font(.subheadline)
+						.foregroundStyle(Color.subtle)
+				}
+			}
 			if let booster = summary.booster {
 				Label(booster, systemImage: "arrow.2.squarepath")
 					.font(.footnote.weight(.medium))
@@ -265,7 +287,7 @@ struct StatusRow: View {
 	}
 
 	private var people: [PersonChoice] {
-		PersonChoice.people(in: status, settings: .default)
+		PersonChoice.people(in: status, notification: notification, settings: .default)
 	}
 
 	/// Straight to the profile when the post involves one person, otherwise

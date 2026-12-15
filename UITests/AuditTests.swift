@@ -41,6 +41,12 @@ final class AuditTests: XCTestCase {
 		XCTAssertTrue(name.waitForExistence(timeout: 10), "The profile opens")
 		try audit.run(on: app, screen: "Profile")
 
+		app.tabBars.buttons["Notifications"].tap()
+		let notification = app.descendants(matching: .any).matching(identifier: "post").firstMatch
+		XCTAssertTrue(app.navigationBars["Notifications"].waitForExistence(timeout: 10), "The notifications tab opens")
+		XCTAssertTrue(notification.waitForExistence(timeout: 10), "Notifications show")
+		try audit.run(on: app, screen: "Notifications")
+
 		audit.assertClean()
 	}
 

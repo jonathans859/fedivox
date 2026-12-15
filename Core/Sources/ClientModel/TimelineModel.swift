@@ -2,13 +2,16 @@ import Foundation
 import MastodonAPI
 import Observation
 
-/// A timeline of posts, newest first: it opens at the saved reading position
-/// (or the newest posts), loads older pages as the person reaches the end,
-/// and refreshes by adding newer posts above without replacing anything, so
-/// the reading position stays put.
+public typealias TimelineModel = Timeline<Status>
+public typealias NotificationTimeline = Timeline<MastodonNotification>
+
+/// A timeline of posts or notifications, newest first: it opens at the saved
+/// reading position (or the newest), loads older pages as the person reaches
+/// the end, and refreshes by adding newer items above without replacing
+/// anything, so the reading position stays put.
 @MainActor
 @Observable
-public final class TimelineModel {
+public final class Timeline<Item: TimelineItem> {
 	public enum Phase: Equatable, Sendable {
 		/// Nothing loaded yet.
 		case initial
@@ -18,7 +21,7 @@ public final class TimelineModel {
 		case failed(String)
 	}
 
-	public private(set) var statuses: [Status] = []
+	public private(set) var items: [Item] = []
 	public private(set) var phase = Phase.initial
 	public private(set) var isLoadingOlder = false
 	public private(set) var isRefreshing = false
@@ -38,35 +41,35 @@ public final class TimelineModel {
 	/// When the timeline was last brought up to date.
 	public private(set) var lastUpdated: Date?
 
-	public static let emptyMessage = "Posts from people you follow show up here."
 	/// More missing posts than this many pages, and a refresh starts over from
 	/// the newest page instead of filling the gap page by page.
-	static let maxNewerPages = 10
+	static var maxNewerPages: Int { 10 }
 
-	private let source: TimelineSource
+	private let source: TimelineFeed<Item>
 	private let clock: @Sendable () -> Date
 	/// How long the reading position has to stay put before it's saved.
 	private let saveDelay: Duration
-	private var older: PageCursor<Status>?
-	/// Posts newer than the newest shown, from the Link header.
-	private var newer: PageCursor<Status>?
+	private var older: PageCursor<Item>?
+	/// Items newer than the newest shown, from the Link header.
+	private var newer: PageCursor<Item>?
 	private var lastSavedPosition: String?
 	private var pendingPosition: String?
 	private var saveTask: Task<Void, Never>?
 
-	public init(source: TimelineSource, saveDelay: Duration = .seconds(3), clock: @escaping @Sendable () -> Date = { Date() }) {
+	public init(source: TimelineFeed<Item>, saveDelay: Duration = .seconds(3), clock: @escaping @Sendable () -> Date = { Date() }) {
 		self.source = source
 		self.saveDelay = saveDelay
 		self.clock = clock
 		self.now = clock()
 	}
 
-	/// The home timeline of a signed-in account.
-	public convenience init(home client: MastodonClient, syncReadPosition: Bool = true) {
-		self.init(source: .home(client, syncReadPosition: syncReadPosition))
-	}
-
 	public var hasOlder: Bool { older != nil }
+
+	/// How this timeline speaks of what it lists.
+	public var words: TimelineWords { source.words }
+
+	/// What an empty timeline says.
+	public var emptyMessage: String { source.words.emptyMessage }
 
 	public func clearAnnouncement() {
 		announcement = nil
@@ -77,16 +80,6 @@ public final class TimelineModel {
 	public func isStale(after interval: TimeInterval) -> Bool {
 		guard let lastUpdated else { return false }
 		return clock().timeIntervalSince(lastUpdated) >= interval
-	}
-
-	/// What VoiceOver reads for a post.
-	public func label(for status: Status, templates: PostTemplates, settings: TextSettings) -> String {
-		templates.label(for: status, in: TextEnvironment(settings: settings, now: now))
-	}
-
-	/// What the post's row shows on screen.
-	public func summary(for status: Status, settings: TextSettings) -> PostSummary {
-		PostSummary(status: status, in: TextEnvironment(settings: settings, now: now))
 	}
 
 	// MARK: Loading
@@ -108,7 +101,7 @@ public final class TimelineModel {
 		} catch is CancellationError {
 			phase = .initial
 		} catch {
-			phase = .failed(Self.message(for: error, loading: "the timeline"))
+			phase = .failed(Self.message(for: error, loading: source.words.whole))
 		}
 	}
 
@@ -129,9 +122,9 @@ public final class TimelineModel {
 			now = clock()
 			lastUpdated = now
 			if added > 0 {
-				announcement = "\(SpokenText.count(added, "new post")) above."
+				announcement = "\(newCount(added)) above."
 			} else if !quiet {
-				announcement = "No new posts."
+				announcement = "No new \(source.words.plural)."
 			}
 			return added
 		} catch is CancellationError {
@@ -139,7 +132,7 @@ public final class TimelineModel {
 		} catch {
 			// The posts stay; say why nothing changed, if they asked.
 			if !quiet {
-				announcement = Self.message(for: error, loading: "new posts")
+				announcement = Self.message(for: error, loading: "new \(source.words.plural)")
 			}
 			return 0
 		}
@@ -157,7 +150,7 @@ public final class TimelineModel {
 			now = clock()
 			lastUpdated = now
 			if added > 0 {
-				announcement = "\(SpokenText.count(added, "new post")) above."
+				announcement = "\(newCount(added)) above."
 			}
 			return added
 		} catch {
@@ -179,7 +172,7 @@ public final class TimelineModel {
 			now = clock()
 		} catch is CancellationError {
 		} catch {
-			olderProblem = Self.message(for: error, loading: "older posts")
+			olderProblem = Self.message(for: error, loading: "older \(source.words.plural)")
 		}
 	}
 
@@ -225,6 +218,11 @@ public final class TimelineModel {
 
 	// MARK: Private
 
+	/// "3 new posts", "1 new notification".
+	private func newCount(_ count: Int) -> String {
+		SpokenText.count(count, "new \(source.words.singular)", "new \(source.words.plural)")
+	}
+
 	private var isFailed: Bool {
 		if case .failed = phase { return true }
 		return false
@@ -240,9 +238,9 @@ public final class TimelineModel {
 	/// The saved post and the posts older than it below. False when the post
 	/// is gone, so the caller starts at the newest.
 	private func load(at id: String) async throws -> Bool {
-		async let marked = source.status(id)
+		async let marked = source.item(id)
 		async let below = source.load(.olderThan(id))
-		let post: Status
+		let post: Item
 		do {
 			post = try await marked
 		} catch MastodonError.notFound {
@@ -250,7 +248,7 @@ public final class TimelineModel {
 			return false
 		}
 		let page = try await below
-		statuses = [post]
+		items = [post]
 		append(page.items)
 		older = page.next
 		newer = nil
@@ -263,7 +261,7 @@ public final class TimelineModel {
 
 	private func replaceWithNewest() async throws {
 		let page = try await source.load(.newest)
-		statuses = page.items
+		items = page.items
 		older = page.next
 		newer = page.previous
 		olderProblem = nil
@@ -272,26 +270,26 @@ public final class TimelineModel {
 		phase = .loaded
 	}
 
-	private func append(_ items: [Status]) {
-		let known = Set(statuses.map(\.id))
-		statuses.append(contentsOf: items.filter { !known.contains($0.id) })
+	private func append(_ more: [Item]) {
+		let known = Set(items.map(\.id))
+		items.append(contentsOf: more.filter { !known.contains($0.id) })
 	}
 
 	/// Follows `min_id` pages until there's nothing newer. Each page holds the
 	/// posts right after the newest one shown, newest first.
 	private func addNewer(startingOverWhenFarBehind: Bool) async throws -> Int {
-		guard let top = statuses.first?.id else {
+		guard let top = items.first?.id else {
 			try await replaceWithNewest()
-			return statuses.count
+			return items.count
 		}
-		var request = newer.map(TimelineRequest.page) ?? .newerThan(top)
+		var request = newer.map(FeedRequest.page) ?? .newerThan(top)
 		var added = 0
 		for _ in 0..<Self.maxNewerPages {
 			let page = try await source.load(request)
-			let known = Set(statuses.map(\.id))
+			let known = Set(items.map(\.id))
 			let fresh = page.items.filter { !known.contains($0.id) }
 			guard !fresh.isEmpty else { return added }
-			statuses.insert(contentsOf: fresh, at: 0)
+			items.insert(contentsOf: fresh, at: 0)
 			added += fresh.count
 			// An empty page carries no Link header, so only move on when the
 			// server gave a new cursor.
@@ -303,9 +301,9 @@ public final class TimelineModel {
 			request = .page(next)
 		}
 		guard startingOverWhenFarBehind else { return added }
-		let before = Set(statuses.map(\.id))
+		let before = Set(items.map(\.id))
 		try await replaceWithNewest()
-		return statuses.count { !before.contains($0.id) }
+		return items.count { !before.contains($0.id) }
 	}
 
 	static func message(for error: any Error, loading what: String) -> String {
@@ -313,5 +311,37 @@ public final class TimelineModel {
 			return error.message
 		}
 		return "Couldn't load \(what). Try again."
+	}
+}
+
+extension Timeline where Item == Status {
+	/// The home timeline of a signed-in account.
+	public convenience init(home client: MastodonClient, syncReadPosition: Bool = true) {
+		self.init(source: .home(client, syncReadPosition: syncReadPosition))
+	}
+
+	/// The posts, by their old name.
+	public var statuses: [Status] { items }
+
+	/// What VoiceOver reads for a post.
+	public func label(for status: Status, templates: PostTemplates, settings: TextSettings) -> String {
+		templates.label(for: status, in: TextEnvironment(settings: settings, now: now))
+	}
+
+	/// What the post's row shows on screen.
+	public func summary(for status: Status, settings: TextSettings) -> PostSummary {
+		PostSummary(status: status, in: TextEnvironment(settings: settings, now: now))
+	}
+}
+
+extension Timeline where Item == MastodonNotification {
+	/// What VoiceOver reads for a notification.
+	public func label(for notification: MastodonNotification, templates: PostTemplates, settings: TextSettings) -> String {
+		templates.label(for: notification, in: TextEnvironment(settings: settings, now: now))
+	}
+
+	/// What the notification's row shows on screen.
+	public func summary(for notification: MastodonNotification, settings: TextSettings) -> NotificationSummary {
+		NotificationSummary(notification: notification, in: TextEnvironment(settings: settings, now: now))
 	}
 }

@@ -1,0 +1,220 @@
+import ClientModel
+import MastodonAPI
+import SwiftUI
+import UIKit
+
+/// A timeline on screen, posts or notifications: one VoiceOver element per
+/// item, newest first. It opens at the reading position, adds newer items
+/// above without moving the reader, loads older ones at the end, and brings
+/// VoiceOver back to the item a screen was opened from.
+struct TimelineList<Item: TimelineItem, Row: View>: View {
+	let timeline: Timeline<Item>
+	let client: MastodonClient
+	/// Whether the device is online, to retry a failed first load.
+	let isOnline: Bool
+	var emptyImage = "text.bubble"
+	/// The row for an item, given a way to open another screen.
+	@ViewBuilder let row: (Item, @escaping (Route) -> Void) -> Row
+
+	/// Items currently on screen, to find the one at the top before newer
+	/// items are inserted above it.
+	@State private var visibleIDs: Set<String> = []
+	/// The item to return to once the refresh spinner has gone.
+	@State private var anchorAfterRefresh: String?
+	/// True while opening at the saved position, when what VoiceOver or the
+	/// screen shows isn't what the person chose to read.
+	@State private var isRepositioning = false
+	/// The item a screen was opened from, to return to.
+	@State private var openedFrom: String?
+	@AccessibilityFocusState private var focusedPost: String?
+	/// The screen opened from an item: a post, a profile.
+	@State private var route: Route?
+	@Environment(\.scenePhase) private var scenePhase
+	@Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+
+	/// Coming back after this long refreshes the timeline.
+	private static var staleAfter: TimeInterval { 5 * 60 }
+
+	var body: some View {
+		content
+			.task { await timeline.loadIfNeeded() }
+			.onChange(of: isOnline) { _, online in
+				// Back online after the first load failed: try again by itself.
+				if online, case .failed = timeline.phase {
+					Task { await timeline.loadIfNeeded() }
+				}
+			}
+			.routes($route, client: client)
+			.onChange(of: timeline.announcement) { _, announcement in
+				// Newer items go above the reading position, out of sight, and
+				// a failed refresh changes nothing on screen: say what happened.
+				if let announcement {
+					var text = AttributedString(announcement)
+					text.accessibilitySpeechAnnouncementPriority = .low
+					AccessibilityNotification.Announcement(text).post()
+					timeline.clearAnnouncement()
+				}
+			}
+	}
+
+	@ViewBuilder
+	private var content: some View {
+		switch timeline.phase {
+		case .initial, .loading:
+			ProgressView("Loading \(timeline.words.whole)…")
+		case .failed(let message):
+			ContentUnavailableView {
+				Label("Couldn't load \(timeline.words.whole)", systemImage: "exclamationmark.triangle")
+			} description: {
+				Text(message)
+			} actions: {
+				Button("Try again") {
+					Task { await timeline.loadIfNeeded() }
+				}
+			}
+		case .loaded:
+			if timeline.items.isEmpty {
+				ContentUnavailableView("No \(timeline.words.plural) yet", systemImage: emptyImage, description: Text(timeline.emptyMessage))
+					.refreshable { await timeline.refresh() }
+			} else {
+				list
+			}
+		}
+	}
+
+	private var list: some View {
+		ScrollViewReader { proxy in
+			List {
+				ForEach(timeline.items, id: \.id) { item in
+					row(item) {
+						openedFrom = item.id
+						route = $0
+					}
+						.id(item.id)
+						.accessibilityFocused($focusedPost, equals: item.id)
+						.onAppear {
+							visibleIDs.insert(item.id)
+							if item.id == timeline.items.last?.id {
+								Task { await timeline.loadOlder() }
+							}
+						}
+						.onDisappear { visibleIDs.remove(item.id) }
+				}
+				footer
+			}
+			.listStyle(.plain)
+			.onChange(of: route) { _, route in
+				// Back from a screen: put the item on screen again, and VoiceOver on
+				// it, once the back animation is over.
+				guard route == nil, let id = openedFrom else { return }
+				Task {
+					try? await Task.sleep(for: .milliseconds(400))
+					proxy.scrollTo(id)
+					if voiceOverEnabled {
+						focusedPost = id
+					}
+				}
+			}
+			.refreshable {
+				// Only the loading happens while the spinner shows. Moving back
+				// to the reading position waits until it has gone: scrolling
+				// while it's still on screen leaves it stuck there.
+				let anchor = topVisibleID
+				if await timeline.refresh() > 0, let anchor {
+					anchorAfterRefresh = anchor
+				}
+			}
+			.task(id: anchorAfterRefresh) {
+				guard let anchor = anchorAfterRefresh else { return }
+				try? await Task.sleep(for: .milliseconds(400))
+				move(to: anchor, proxy)
+				anchorAfterRefresh = nil
+			}
+			// Runs once when the list appears. Not keyed on the flag: clearing
+			// it would cancel this task and the request it's waiting for.
+			.task {
+				// Opened at the saved reading position, which is the first row,
+				// so VoiceOver's first focus lands on it by itself. Once that has
+				// settled, put the unread items above it, keeping it in place.
+				// What VoiceOver focuses meanwhile isn't the reader's choice and
+				// must not move the saved position.
+				guard timeline.hasUnreadAbovePending, let position = timeline.items.first?.id else { return }
+				isRepositioning = true
+				defer { isRepositioning = false }
+				try? await Task.sleep(for: .seconds(1))
+				if await timeline.loadUnreadAbove() > 0 {
+					move(to: position, proxy)
+				}
+				try? await Task.sleep(for: .seconds(1))
+			}
+			// Where the reader is: the item VoiceOver is on, or without
+			// VoiceOver the newest item on screen.
+			.onChange(of: focusedPost) { _, id in
+				if voiceOverEnabled, let id, !isRepositioning {
+					timeline.reached(id)
+				}
+			}
+			.onChange(of: topVisibleID) { _, id in
+				if !voiceOverEnabled, let id, !isRepositioning, anchorAfterRefresh == nil {
+					timeline.reached(id)
+				}
+			}
+			.onChange(of: scenePhase) { _, phase in
+				switch phase {
+				case .active where timeline.isStale(after: Self.staleAfter):
+					Task {
+						let anchor = topVisibleID
+						if await timeline.refresh(quiet: true) > 0, let anchor {
+							move(to: anchor, proxy)
+						}
+					}
+				case .background:
+					// Ask for time to finish the save; iOS may otherwise
+					// suspend the app before the request has gone out.
+					let task = UIApplication.shared.beginBackgroundTask(withName: "Save reading position")
+					Task {
+						await timeline.saveReadPosition()
+						UIApplication.shared.endBackgroundTask(task)
+					}
+				default:
+					break
+				}
+			}
+		}
+	}
+
+	/// The newest item on screen: where the reader is.
+	private var topVisibleID: String? {
+		timeline.items.first { visibleIDs.contains($0.id) }?.id
+	}
+
+	/// Puts an item at the top of the screen without animation. VoiceOver focus
+	/// stays on its item by itself; this keeps the screen in step.
+	private func move(to id: String, _ proxy: ScrollViewProxy) {
+		guard timeline.items.contains(where: { $0.id == id }) else { return }
+		var transaction = Transaction()
+		transaction.disablesAnimations = true
+		withTransaction(transaction) {
+			proxy.scrollTo(id, anchor: .top)
+		}
+	}
+
+	/// The end of the list: loading, a failure with a retry, or a button that
+	/// loads more for anyone whose scrolling didn't trigger it.
+	@ViewBuilder
+	private var footer: some View {
+		if timeline.isLoadingOlder {
+			ProgressView("Loading older \(timeline.words.plural)…")
+				.frame(maxWidth: .infinity)
+		} else if let problem = timeline.olderProblem {
+			Text(problem)
+			Button("Try loading older \(timeline.words.plural) again") {
+				Task { await timeline.loadOlder() }
+			}
+		} else if timeline.hasOlder {
+			Button("Load older \(timeline.words.plural)") {
+				Task { await timeline.loadOlder() }
+			}
+		}
+	}
+}

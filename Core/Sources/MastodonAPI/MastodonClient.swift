@@ -40,6 +40,22 @@ public struct MastodonClient: Sendable {
 		return try await page(url(for: "/api/v1/timelines/home", query: query))
 	}
 
+	/// A page of notifications, newest first, paged like the home timeline.
+	/// `types` keeps only those kinds (mentions only, say); empty means all.
+	/// `limit` is capped at 80 by the server.
+	public func notifications(limit: Int? = nil, maxID: String? = nil, minID: String? = nil, types: [MastodonNotification.Kind] = []) async throws -> Page<MastodonNotification> {
+		var query = limitQuery(limit)
+		if let maxID { query.append(URLQueryItem(name: "max_id", value: maxID)) }
+		if let minID { query.append(URLQueryItem(name: "min_id", value: minID)) }
+		query += types.map { URLQueryItem(name: "types[]", value: $0.rawValue) }
+		return try await page(url(for: "/api/v1/notifications", query: query))
+	}
+
+	/// One notification, for opening at the saved reading position.
+	public func notification(id: String) async throws -> MastodonNotification {
+		try await get("/api/v1/notifications/\(Self.pathComponent(id))")
+	}
+
 	/// The saved reading positions, by timeline name. Timelines without one
 	/// are missing from the answer.
 	public func markers(_ timelines: [MarkerTimeline]) async throws -> [String: Marker] {
