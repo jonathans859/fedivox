@@ -17,7 +17,7 @@ import Testing
 	@Test func startsWithHomeNotificationsAndSearchAsTabs() throws {
 		let layout = TimelineLayout(accountID: "1", defaults: try freshDefaults())
 		#expect(layout.timelines == TimelineLayout.fixed)
-		#expect(layout.tabBar == [.home, .notifications, .search, .timelines])
+		#expect(layout.tabBar == [.home, .notifications, .search, .timelines, .profile, .settings])
 	}
 
 	@Test func anOlderLayoutGainsSearchAsATab() throws {
@@ -30,7 +30,7 @@ import Testing
 		defaults.set(try JSONEncoder().encode(old), forKey: "timelineLayout.1")
 		let layout = TimelineLayout(accountID: "1", defaults: defaults)
 		#expect(layout.timelines.last == .search)
-		#expect(layout.tabBar == [.home, .local, .search, .timelines])
+		#expect(layout.tabBar == [.home, .local, .search] + AppTab.trailing)
 	}
 
 	@Test func theTabBarFollowsTheOrder() throws {
@@ -41,15 +41,15 @@ import Testing
 		#expect(layout.move(.local, by: -1) == 4)
 		#expect(layout.move(.local, by: -1) == 3)
 		#expect(layout.move(.notifications, by: 1) == 3)
-		#expect(layout.tabBar == [.home, .local, .notifications, .search, .timelines])
+		#expect(layout.tabBar == [.home, .local, .notifications, .search] + AppTab.trailing)
 		#expect(layout.move(.home, by: -1) == nil)
 	}
 
 	@Test func eachAccountHasItsOwn() throws {
 		let defaults = try freshDefaults()
 		TimelineLayout(accountID: "1", defaults: defaults).toggleTab(.notifications)
-		#expect(TimelineLayout(accountID: "1", defaults: defaults).tabBar == [.home, .search, .timelines])
-		#expect(TimelineLayout(accountID: "2", defaults: defaults).tabBar == [.home, .notifications, .search, .timelines])
+		#expect(TimelineLayout(accountID: "1", defaults: defaults).tabBar == [.home, .search] + AppTab.trailing)
+		#expect(TimelineLayout(accountID: "2", defaults: defaults).tabBar == [.home, .notifications, .search] + AppTab.trailing)
 	}
 
 	@Test func listsAndHashtagsComeAndGo() throws {
@@ -64,7 +64,7 @@ import Testing
 		#expect(layout.tabBar.map(\.id).contains("list:42"))
 		layout.update(lists: [], hashtags: [swift])
 		#expect(!layout.timelines.contains { $0.id == "list:42" })
-		#expect(layout.tabBar == [.home, .notifications, .search, .timelines])
+		#expect(layout.tabBar == [.home, .notifications, .search] + AppTab.trailing)
 		#expect(TimelineLayout(accountID: "1", defaults: defaults).timelines.last == .hashtag("swift"))
 	}
 

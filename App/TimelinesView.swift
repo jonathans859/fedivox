@@ -45,7 +45,7 @@ struct TimelinesView: View {
 		.routes($route, client: client)
 		.refreshable { await reload() }
 		.navigationTitle("Timelines")
-		.accountToolbar(account, services: services, editButton: true)
+		.tabToolbar(editButton: true)
 	}
 
 	private func reload() async {

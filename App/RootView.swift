@@ -2,7 +2,7 @@ import ClientModel
 import MastodonAPI
 import SwiftUI
 
-/// Sign-in until an account exists, then the tabs: Home and Notifications.
+/// Sign-in until an account exists, then the tabs.
 struct RootView: View {
 	let services: AppServices
 	@State private var composing: ComposeRequest?
@@ -47,14 +47,17 @@ struct RootView: View {
 }
 
 /// The signed-in app: the timelines given tabs on the Timelines tab, in
-/// its order, then Timelines. Each tab has its own navigation. The
-/// Notifications tab's badge is the unread count.
+/// its order, then Timelines, My profile and Settings, in a tab bar that
+/// scrolls sideways when they don't fit. Each tab has its own navigation
+/// and is built the first time it's opened, then kept. The Notifications
+/// tab's badge is the unread count.
 private struct MainTabs: View {
 	let account: SignedInAccount
 	let services: AppServices
 	@State private var unread: UnreadNotifications
 	@State private var directory: TimelineDirectory
 	@State private var selection: String
+	@State private var opened: Set<String>
 	@Environment(\.scenePhase) private var scenePhase
 
 	init(account: SignedInAccount, services: AppServices) {
@@ -63,23 +66,45 @@ private struct MainTabs: View {
 		let client = account.client(transport: services.transport, userAgent: services.userAgent)
 		_unread = State(initialValue: UnreadNotifications(client: client))
 		_directory = State(initialValue: TimelineDirectory(client: client))
-		_selection = State(initialValue: services.layout(for: account).tabBar.first?.id ?? AppTab.timelines.id)
+		let first = services.layout(for: account).tabBar.first?.id ?? AppTab.timelines.id
+		_selection = State(initialValue: first)
+		_opened = State(initialValue: [first])
 	}
 
 	private var layout: TimelineLayout { services.layout(for: account) }
 
 	var body: some View {
-		TabView(selection: $selection) {
-			ForEach(layout.tabBar) { tab in
-				Tab(tab.title, systemImage: tab.systemImage, value: tab.id, role: tab.kind == .search ? .search : nil) {
+		let tabs = layout.tabBar
+		ZStack {
+			ForEach(tabs) { tab in
+				if opened.contains(tab.id) {
+					let shown = tab.id == selection
 					NavigationStack {
 						TabRoot(tab: tab, account: account, services: services, unread: unread, directory: directory)
 					}
+					.opacity(shown ? 1 : 0)
+					.allowsHitTesting(shown)
+					.accessibilityHidden(!shown)
+					// Keeps the keyboard shortcuts of hidden tabs off.
+					.disabled(!shown)
 				}
-				.badge(tab.kind == .notifications ? unread.count ?? 0 : 0)
 			}
 		}
-		.environment(\.selectTab, SelectTabAction { selection = $0 })
+		.safeAreaInset(edge: .bottom, spacing: 0) {
+			ScrollingTabBar(items: tabs.map { tab in
+				TabBarItem(
+					id: tab.id,
+					title: tab.title,
+					systemImage: tab.systemImage,
+					badge: tab.kind == .notifications ? unread.count ?? 0 : 0
+				)
+			}, selection: selection) { select($0) }
+			.background(Color(uiColor: .systemBackground).ignoresSafeArea(edges: .bottom))
+		}
+		.background {
+			TabShortcuts(tabs: tabs) { select($0) }
+		}
+		.environment(\.selectTab, SelectTabAction { select($0) })
 		.task {
 			async let counted: Void = unread.refresh()
 			await loadDirectory()
@@ -89,7 +114,7 @@ private struct MainTabs: View {
 		.onChange(of: layout.tabBar) { _, tabs in
 			// The open tab was taken away: go to the first.
 			if !tabs.contains(where: { $0.id == selection }), let first = tabs.first {
-				selection = first.id
+				select(first.id)
 			}
 		}
 		.onChange(of: scenePhase) { _, phase in
@@ -99,6 +124,11 @@ private struct MainTabs: View {
 		}
 	}
 
+	private func select(_ id: String) {
+		opened.insert(id)
+		selection = id
+	}
+
 	/// Lists and followed hashtags, brought into the layout once both
 	/// loaded (a failure mustn't remove their tabs).
 	private func loadDirectory() async {
@@ -106,6 +136,30 @@ private struct MainTabs: View {
 		if directory.problem == nil {
 			layout.update(lists: directory.lists, hashtags: directory.hashtags)
 		}
+	}
+}
+
+/// Keyboard shortcuts for the tabs: Command-1 to 9 in tab bar order,
+/// Command-Shift-P for My profile and Command-comma for Settings. Invisible
+/// buttons; the titles show in the iPad's shortcut overlay.
+private struct TabShortcuts: View {
+	let tabs: [AppTab]
+	let select: (String) -> Void
+
+	var body: some View {
+		ZStack {
+			ForEach(Array(tabs.prefix(9).enumerated()), id: \.element.id) { index, tab in
+				Button(tab.title) { select(tab.id) }
+					.keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
+			}
+			Button(AppTab.profile.title) { select(AppTab.profile.id) }
+				.keyboardShortcut("p", modifiers: [.command, .shift])
+			Button(AppTab.settings.title) { select(AppTab.settings.id) }
+				.keyboardShortcut(",", modifiers: .command)
+		}
+		.opacity(0)
+		.frame(width: 0, height: 0)
+		.accessibilityHidden(true)
 	}
 }
 
@@ -126,12 +180,23 @@ private struct TabRoot: View {
 		case .timelines:
 			TimelinesView(account: account, services: services, directory: directory)
 		case .search:
-			SearchView(client: account.client(transport: services.transport, userAgent: services.userAgent))
-				.accountToolbar(account, services: services)
+			SearchView(client: client)
+				.tabToolbar()
+		case .profile:
+			ProfileView(target: ProfileTarget(id: account.accountID, acct: account.username, account: nil), client: client)
+				.navigationBarTitleDisplayMode(.inline)
+		case .settings:
+			SettingsView(settings: services.settings, versionDescription: services.versionDescription, account: account) {
+				try? await services.signOut(account)
+			}
 		default:
-			TimelineScreen(tab: tab, client: account.client(transport: services.transport, userAgent: services.userAgent))
-				.accountToolbar(account, services: services)
+			TimelineScreen(tab: tab, client: client)
+				.tabToolbar()
 		}
+	}
+
+	private var client: MastodonClient {
+		account.client(transport: services.transport, userAgent: services.userAgent)
 	}
 }
 
@@ -155,6 +220,8 @@ extension AppTab {
 		case .notifications: "bell"
 		case .search: "magnifyingglass"
 		case .timelines: "list.bullet"
+		case .profile: "person.crop.circle"
+		case .settings: "gearshape"
 		case .mentions: "at"
 		case .bookmarks: "bookmark"
 		case .favourites: "star"

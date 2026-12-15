@@ -39,13 +39,15 @@ public final class TimelineLayout {
 			}
 		}
 		var seen: Set<String> = []
-		self.timelines = timelines.filter { $0.kind != .timelines && seen.insert($0.id).inserted }
+		let trailing = Set(AppTab.trailing.map(\.id))
+		self.timelines = timelines.filter { !trailing.contains($0.id) && seen.insert($0.id).inserted }
 		self.tabIDs = tabIDs
 	}
 
-	/// The tab bar: the timelines that have a tab, in order, then Timelines.
+	/// The tab bar: the timelines that have a tab, in order, then Timelines,
+	/// My profile and Settings.
 	public var tabBar: [AppTab] {
-		timelines.filter { tabIDs.contains($0.id) } + [.timelines]
+		timelines.filter { tabIDs.contains($0.id) } + AppTab.trailing
 	}
 
 	public func hasTab(_ tab: AppTab) -> Bool {

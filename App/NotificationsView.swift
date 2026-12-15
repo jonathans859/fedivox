@@ -26,7 +26,7 @@ struct NotificationsView: View {
 			.onChange(of: timeline.savedPositions) { Task { await unread.refresh() } }
 			.onChange(of: timeline.items.first?.id) { Task { await unread.refresh() } }
 			.navigationTitle("Notifications")
-			.accountToolbar(account, services: services)
+			.tabToolbar()
 	}
 }
 

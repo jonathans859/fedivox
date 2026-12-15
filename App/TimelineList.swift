@@ -276,7 +276,7 @@ struct TimelineScreen: View {
 			NotificationsScreen(source: .mentions(client), title: tab.title, client: client)
 		case .search:
 			SearchView(client: client)
-		case .timelines:
+		case .timelines, .profile, .settings:
 			EmptyView()
 		default:
 			if let timeline = tab.statusTimeline {

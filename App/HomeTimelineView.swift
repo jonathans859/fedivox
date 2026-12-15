@@ -20,6 +20,6 @@ struct HomeTimelineView: View {
 	var body: some View {
 		StatusTimelineView(timeline: timeline, client: client)
 			.navigationTitle("Home")
-		.accountToolbar(account, services: services, newPost: true)
+		.tabToolbar(newPost: true)
 	}
 }
