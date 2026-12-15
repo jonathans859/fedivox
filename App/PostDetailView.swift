@@ -7,15 +7,15 @@ import UIKit
 /// replies. The post is drawn in full (picture and name, text with its links
 /// in place, pictures, poll, link preview, time, counts, buttons). With
 /// VoiceOver it's one element like the posts around it, with everything else
-/// as named actions, and it's where VoiceOver starts: it's shown first, and
-/// the earlier posts are put above it once VoiceOver has settled on it.
+/// as named actions. The earlier posts go above it as soon as they load, and
+/// VoiceOver is then moved onto it.
 struct PostDetailView: View {
 	@State private var model: PostDetailModel
 	@State private var revealed: Bool
 	/// The screen opened from here: a profile, a list, another post.
 	@State private var route: Route?
-	/// The earlier posts, held back until VoiceOver has landed on the post.
 	@State private var showsAncestors = false
+	@AccessibilityFocusState private var postFocused: Bool
 	@State private var showingLinks = false
 	@State private var choosingProfile = false
 	private let client: MastodonClient
@@ -44,23 +44,30 @@ struct PostDetailView: View {
 					openedPost(detail)
 						.padding()
 						.id(Self.openedID)
+						.accessibilityFocused($postFocused)
 					Divider()
 					threadStatus
 					threadRows(model.descendants)
 				}
 			}
 			.task {
+				let opened = ContinuousClock.now
 				async let refreshed: Void = model.refresh()
-				async let thread: Void = model.loadThread()
-				// Give VoiceOver time to land on the post first.
-				try? await Task.sleep(for: .seconds(1))
-				await thread
+				await model.loadThread()
 				if !model.ancestors.isEmpty, !Task.isCancelled {
 					var transaction = Transaction()
 					transaction.disablesAnimations = true
 					withTransaction(transaction) {
 						showsAncestors = true
 						proxy.scrollTo(Self.openedID, anchor: .top)
+					}
+					// Put VoiceOver on the post. Not in the first second: while
+					// the screen opens, VoiceOver picks its own first element
+					// and wins over the app.
+					let settled = max(ContinuousClock.now + .milliseconds(300), opened + .seconds(1))
+					try? await Task.sleep(until: settled)
+					if !Task.isCancelled {
+						postFocused = true
 					}
 				}
 				await refreshed
