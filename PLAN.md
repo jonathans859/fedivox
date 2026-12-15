@@ -17,7 +17,7 @@ Status: **M2 done, TestFlight running (2026-12-15). Working on M3.**
 | Platforms | iPhone + iPad, iOS 18+ |
 | First version | A tiny read-only app (sign in, read the home timeline) |
 | Core features | Post templates, sound cues and keyboard/quick-action keys, **and** iOS-native patterns (rotor, custom actions, haptics) |
-| Push | Wanted. User hosts the relay container (M8) |
+| Push | Wanted. User hosts the relay container on one of their servers (M8). One relay for all their apps: the APNs key covers the whole team, and each app's registration names its bundle ID (decided 2026-12-15) |
 | Language | English only |
 | Templates | Jinja-style syntax (`{{ var }}`, `{% if %}`), our own variable set and default templates |
 | Module names | Describe the code (`MastodonAPI`, `ClientModel`), never the app's name |
@@ -105,7 +105,7 @@ them, then write our own code, wording, templates and sounds. Nothing is copied.
 - [ ] Background App Refresh for unread counts
 
 ### M8 – Push notifications (relay)  ⚠ original research
-- [ ] Choose the relay (see the notes), deploy it, configure the APNs key
+- [ ] Choose the relay (see the notes): run an existing one or write our own. It must serve several apps (bundle ID per registration). Deploy it, configure the APNs key
 - [ ] Notification Service Extension: decrypt Web Push on the device, keys in the shared Keychain
 - [ ] Actionable notifications (reply, favourite)
 - [ ] Afterwards: create the skill `mastodon-push-relay`
