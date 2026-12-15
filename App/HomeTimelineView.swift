@@ -1,6 +1,7 @@
 import ClientModel
 import MastodonAPI
 import SwiftUI
+import UIKit
 
 /// The home timeline: one VoiceOver element per post, newest first.
 struct HomeTimelineView: View {
@@ -18,6 +19,7 @@ struct HomeTimelineView: View {
 	@State private var isRepositioning = false
 	@AccessibilityFocusState private var focusedPost: String?
 	@Environment(\.scenePhase) private var scenePhase
+	@Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 
 	/// Coming back after this long refreshes the timeline.
 	private static let staleAfter: TimeInterval = 5 * 60
@@ -37,6 +39,8 @@ struct HomeTimelineView: View {
 						Button("Sign out of \(account.handle)", role: .destructive) {
 							confirmingSignOut = true
 						}
+						// Which build is running, for testers.
+						Text(services.versionDescription)
 					} label: {
 						Label("Account", systemImage: "person.crop.circle")
 					}
@@ -130,8 +134,15 @@ struct HomeTimelineView: View {
 				timeline.clearPositionToRestore()
 				isRepositioning = false
 			}
+			// Where the reader is: the post VoiceOver is on, or without
+			// VoiceOver the newest post on screen.
+			.onChange(of: focusedPost) { _, id in
+				if voiceOverEnabled, let id, !isRepositioning {
+					timeline.reached(id)
+				}
+			}
 			.onChange(of: topVisibleID) { _, id in
-				if let id, !isRepositioning, anchorAfterRefresh == nil {
+				if !voiceOverEnabled, let id, !isRepositioning, anchorAfterRefresh == nil {
 					timeline.reached(id)
 				}
 			}
@@ -145,7 +156,13 @@ struct HomeTimelineView: View {
 						}
 					}
 				case .background:
-					Task { await timeline.saveReadPosition() }
+					// Ask for time to finish the save; iOS may otherwise
+					// suspend the app before the request has gone out.
+					let task = UIApplication.shared.beginBackgroundTask(withName: "Save reading position")
+					Task {
+						await timeline.saveReadPosition()
+						UIApplication.shared.endBackgroundTask(task)
+					}
 				default:
 					break
 				}
