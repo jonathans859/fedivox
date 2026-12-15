@@ -31,6 +31,21 @@ public struct Account: Codable, Hashable, Sendable, Identifiable {
 	public var fields: [Field]
 	/// Set when the account has moved to another one.
 	public var moved: Indirect<Account>?
+	/// What the profile was written as, for editing it. Only on your own
+	/// account, from `verify_credentials` and `update_credentials`.
+	public var source: Source?
+
+	public struct Source: Codable, Hashable, Sendable {
+		/// The bio as typed, plain text.
+		public var note: String?
+		/// The fields as typed, plain text.
+		public var fields: [Field]?
+
+		public init(note: String?, fields: [Field]?) {
+			self.note = note
+			self.fields = fields
+		}
+	}
 
 	/// The profile's extra name and value pairs.
 	public struct Field: Codable, Hashable, Sendable {
@@ -39,5 +54,11 @@ public struct Account: Codable, Hashable, Sendable, Identifiable {
 		public var value: String
 		/// When the server last confirmed the link in `value` points back here.
 		public var verifiedAt: Date?
+
+		public init(name: String, value: String, verifiedAt: Date?) {
+			self.name = name
+			self.value = value
+			self.verifiedAt = verifiedAt
+		}
 	}
 }

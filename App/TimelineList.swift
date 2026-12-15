@@ -256,6 +256,7 @@ struct StatusTimelineScreen: View {
 	var body: some View {
 		StatusTimelineView(timeline: timeline, client: client)
 			.navigationTitle(title)
+			.navigationBarTitleDisplayMode(.inline)
 	}
 }
 

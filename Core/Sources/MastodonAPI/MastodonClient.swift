@@ -171,6 +171,12 @@ public struct MastodonClient: Sendable {
 		return try await page(url(for: "/api/v1/accounts/\(Self.pathComponent(id))/statuses", query: query))
 	}
 
+	/// Changes the signed-in account's profile. Answers with the account as
+	/// it is now, `source` included.
+	public func updateProfile(_ update: ProfileUpdate) async throws -> Account {
+		try await postForm("/api/v1/accounts/update_credentials", fields: update.formFields, method: .patch)
+	}
+
 	/// Who follows an account. Only the Link header pages this list: its ids
 	/// aren't account ids. Empty when the account hides it.
 	public func followers(accountID: String, limit: Int? = nil) async throws -> Page<Account> {
@@ -218,11 +224,11 @@ public struct MastodonClient: Sendable {
 		return try decode(T.self, from: response)
 	}
 
-	func postForm<T: Decodable>(_ path: String, fields: [(String, String)], headers: HTTPHeaders = [:]) async throws -> T {
+	func postForm<T: Decodable>(_ path: String, fields: [(String, String)], method: HTTPMethod = .post, headers: HTTPHeaders = [:]) async throws -> T {
 		var headers = headers
 		headers["Content-Type"] = "application/x-www-form-urlencoded"
 		let request = HTTPRequest(
-			method: .post,
+			method: method,
 			url: url(for: path),
 			headers: headers,
 			body: FormBody.encode(fields)

@@ -47,10 +47,17 @@ public struct Instance: Codable, Hashable, Sendable {
 	}
 
 	public struct Configuration: Codable, Hashable, Sendable {
+		public var accounts: Accounts?
 		public var statuses: Statuses?
 		public var mediaAttachments: MediaAttachments?
 		public var polls: Polls?
 		public var translation: Translation?
+
+		public struct Accounts: Codable, Hashable, Sendable {
+			public var maxDisplayNameLength: Int?
+			public var maxNoteLength: Int?
+			public var maxProfileFields: Int?
+		}
 
 		public struct Statuses: Codable, Hashable, Sendable {
 			public var maxCharacters: Int?

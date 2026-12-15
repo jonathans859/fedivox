@@ -315,6 +315,31 @@ private func timelineJSON() throws -> String {
 		#expect(queries == ["exclude_reblogs=true&only_media=true"])
 	}
 
+	@Test func updatesTheProfile() async throws {
+		let transport = FakeTransport()
+		await transport.respond(to: .patch, "/api/v1/accounts/update_credentials", json: try TestFixtures.text("live-verify-credentials", extension: "json"))
+		let update = ProfileUpdate(
+			displayName: "Alice",
+			note: "Hi & bye",
+			fields: [ProfileUpdate.Field(name: "Pronouns", value: "she/her")],
+			locked: false,
+			bot: true,
+			discoverable: true
+		)
+		let account = try await MastodonClient(instance: server, transport: transport).updateProfile(update)
+		#expect(account.source?.note?.isEmpty == false)
+		let request = try #require(await transport.requests.first)
+		#expect(request.method == .patch)
+		let body = String(decoding: request.body ?? Data(), as: UTF8.self)
+		#expect(body == "display_name=Alice&note=Hi%20%26%20bye&locked=false&bot=true&discoverable=true&fields_attributes%5B0%5D%5Bname%5D=Pronouns&fields_attributes%5B0%5D%5Bvalue%5D=she%2Fher")
+	}
+
+	@Test func removingEveryFieldSendsAnEmptyOne() {
+		let update = ProfileUpdate(displayName: "A", note: "", fields: [], locked: false, bot: false, discoverable: false)
+		#expect(update.formFields.suffix(2).map(\.0) == ["fields_attributes[0][name]", "fields_attributes[0][value]"])
+		#expect(update.formFields.suffix(2).map(\.1) == ["", ""])
+	}
+
 	@Test func readsFollowersAndFollowing() async throws {
 		let transport = FakeTransport()
 		await transport.respond(to: .get, "/api/v1/accounts/7/followers", json: "[]")

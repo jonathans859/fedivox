@@ -45,14 +45,7 @@ struct TimelinesView: View {
 		.routes($route, client: client)
 		.refreshable { await reload() }
 		.navigationTitle("Timelines")
-		.toolbar {
-			if !voiceOverEnabled {
-				ToolbarItem(placement: .topBarLeading) {
-					EditButton()
-				}
-			}
-		}
-		.accountToolbar(account, services: services)
+		.accountToolbar(account, services: services, editButton: true)
 	}
 
 	private func reload() async {

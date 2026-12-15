@@ -9,7 +9,9 @@ struct ProfileView: View {
 	@State private var model: ProfileModel
 	/// The screen opened from here: a post, another profile.
 	@State private var route: Route?
+	@State private var editing = false
 	private let client: MastodonClient
+	@Environment(\.signedInAccountID) private var signedInAccountID
 
 	@Environment(\.openURL) private var openURL
 
@@ -72,9 +74,22 @@ struct ProfileView: View {
 			}
 		}
 		.toolbar {
+			if account.id == signedInAccountID {
+				ToolbarItem(placement: .topBarTrailing) {
+					Button {
+						editing = true
+					} label: {
+						Label("Edit profile", systemImage: "pencil")
+					}
+				}
+			}
+			// Declared last, so it's the item in the corner.
 			ToolbarItem(placement: .topBarTrailing) {
 				ShareMenu(url: detail.url)
 			}
+		}
+		.sheet(isPresented: $editing) {
+			ProfileEditView(editor: ProfileEditor(client: client)) { model.show($0) }
 		}
 	}
 

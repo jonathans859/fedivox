@@ -193,6 +193,12 @@ public final class ProfileModel {
 		featuredTags = await tags ?? []
 	}
 
+	/// Shows the account as it is after an edit.
+	public func show(_ account: Account) {
+		self.account = account
+		phase = .loaded
+	}
+
 	/// Lists other posts: the list starts over with the newest that match.
 	public func setFilter(_ filter: PostFilter) async {
 		guard filter != self.filter else { return }

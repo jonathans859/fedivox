@@ -73,6 +73,7 @@ struct NotificationsScreen: View {
 	var body: some View {
 		NotificationList(timeline: timeline, client: client)
 			.navigationTitle(title)
+			.navigationBarTitleDisplayMode(.inline)
 	}
 }
 
