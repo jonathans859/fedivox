@@ -4,7 +4,7 @@ This file holds the roadmap, the decisions and the background. Only the current
 milestone has GitHub Issues (https://github.com/jonathans859/fedivox/issues); the
 next milestone's issues are created when it starts.
 
-Status: **M0 done except the App Store Connect record. Next: M1.**
+Status: **M1 done (2026-12-15). M0's App Store Connect record waits until M3. Next: M2.**
 
 ## Decisions made
 
@@ -55,12 +55,12 @@ them, then write our own code, wording, templates and sounds. Nothing is copied.
 - [ ] App Store Connect app record + TestFlight via apple-ci (needs you: create the app in App Store Connect)
 
 ### M1 – Swift Mastodon client (MastodonAPI)
-- [ ] `HTTPTransport` protocol + URLSession implementation (FoundationNetworking on Linux/Windows) + fake transport for tests
-- [ ] Codable models: Status, Account, Notification, MediaAttachment, Poll, Mention, Tag, CustomEmoji, Instance
-- [ ] Endpoints for M3: verify credentials, home timeline, single status, context; `max_id`/`min_id` pagination via the `Link` header
-- [ ] OAuth calls: register app, build authorize URL, exchange code for token (the UI part comes in M3)
-- [ ] Typed errors (offline, unauthorised, rate limit, server error) with messages written for speech
-- [ ] JSON fixtures from a real instance, tests on Linux + Windows
+- [x] `HTTPTransport` protocol + URLSession implementation (FoundationNetworking on Linux/Windows) + fake transport for tests
+- [x] Codable models: Status, Account, Notification, MediaAttachment, Poll, Mention, Tag, CustomEmoji, Instance
+- [x] Endpoints for M3: verify credentials, home timeline, single status, context; `max_id`/`min_id` pagination via the `Link` header
+- [x] OAuth calls: register app, build authorize URL, exchange code for token (the UI part comes in M3)
+- [x] Typed errors (offline, unauthorised, rate limit, server error) with messages written for speech
+- [x] JSON fixtures from a real instance, tests on Linux + Windows
 
 ### M2 – Text and templates (ClientModel)
 - [ ] HTML to plain text for VoiceOver (paragraphs, line breaks, links, mentions, hashtags), Own small parser or SwiftSoup? Decide before starting
