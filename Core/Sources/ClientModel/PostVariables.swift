@@ -116,7 +116,7 @@ public enum PostVariables {
 	/// Values for a notification: the post's, when there is one, plus who did
 	/// what.
 	public static func values(for notification: MastodonNotification, in environment: TextEnvironment) -> [String: TemplateValue] {
-		var values = notification.status.map { values(for: $0, in: environment) } ?? [:]
+		var values: [String: TemplateValue] = notification.status.map { Self.values(for: $0, in: environment) } ?? [:]
 		let actor = notification.account
 		values["actor"] = .text(SpokenText.name(actor.displayName, username: actor.username, emoji: environment.settings.emojiInNames))
 		values["actor_handle"] = .text(actor.acct)

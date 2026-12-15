@@ -91,12 +91,13 @@ public struct PostTemplates: Sendable {
 
 	/// "Alice: text", or "Bob followed you", without any template.
 	static func fallback(_ kind: TemplateKind, _ values: [String: TemplateValue]) -> String {
-		func text(_ name: String) -> String {
-			if case .text(let text)? = values[name] { return text }
+		func string(_ name: String) -> String {
+			if case .text(let value)? = values[name] { return value }
 			return ""
 		}
-		let who = kind == .notification ? "\(text("actor")) \(text("action"))" : text("author")
-		let what = text("content_warning").isEmpty ? text("text") : "Content warning: \(text("content_warning"))"
+		let who = kind == .notification ? "\(string("actor")) \(string("action"))" : string("author")
+		let warning = string("content_warning")
+		let what = warning.isEmpty ? string("text") : "Content warning: \(warning)"
 		return what.isEmpty ? who : "\(who): \(what)"
 	}
 
