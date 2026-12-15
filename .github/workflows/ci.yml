@@ -1,7 +1,10 @@
 name: CI
 
-# Tests on Linux (1x billing) and an unsigned simulator build on macOS.
-# Signing and TestFlight come once the app has an App Store Connect record.
+# Tests on Linux (1x billing). Pushes to main then archive, sign and upload to
+# TestFlight with the shared pipeline in jonathans859/apple-ci; the internal
+# group "Core" gets every build. Pull requests, and pushes that skip TestFlight,
+# get an unsigned simulator build instead, so Apple's compiler still checks
+# every change without building the same code twice on 10x macOS minutes.
 on:
   push:
     branches: [main]
@@ -30,6 +33,9 @@ jobs:
 
   ios-build:
     name: iOS build (simulator, unsigned)
+    if: >-
+      github.event_name == 'pull_request' || vars.ASC_APP_ID == '' ||
+      contains(github.event.head_commit.message, '[skip testflight]')
     # Unsigned builds have no SDK floor, so they stay on the stabler image.
     runs-on: macos-26
     timeout-minutes: 30
@@ -46,3 +52,24 @@ jobs:
             -scheme Fedivox \
             -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO | xcbeautify
+
+  testflight:
+    name: TestFlight
+    needs: core-linux
+    # Skipped until the repo variable ASC_APP_ID is set, and for commits whose
+    # message contains [skip testflight] (docs, CI-only or test-only changes).
+    if: >-
+      github.event_name != 'pull_request' && vars.ASC_APP_ID != '' &&
+      !contains(github.event.head_commit.message, '[skip testflight]')
+    uses: jonathans859/apple-ci/.github/workflows/testflight.yml@v1
+    secrets: inherit
+    with:
+      platform: ios
+      project: Fedivox.xcodeproj
+      scheme: Fedivox
+      app-id: ${{ vars.ASC_APP_ID }}
+      xcodegen-spec: project.yml
+      # Repo variable APPLE_RUNNER overrides the runner (e.g. macos-26 while
+      # GitHub has no xcode-27 capacity). Unset it to go back.
+      runner: ${{ vars.APPLE_RUNNER || 'xcode-27' }}
+      artifact-name: fedivox-ipa

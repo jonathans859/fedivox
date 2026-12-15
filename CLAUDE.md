@@ -106,3 +106,7 @@ Apply the `swift-accessibility` skill (~/.claude/skills) and the following:
 - Commit messages: short imperative subject, reference the issue (`Fixes #12`).
 - No pull requests: once `swift test` passes and the change is reviewed, push straight
   to `main` (agreed 2026-12-15). Then check that CI is green.
+- Every push to `main` sends a TestFlight build to the internal group (Jonathan and
+  Leon Schnur). For a commit that changes nothing testers would notice (docs, CI,
+  tests, Core-only refactors), put `[skip testflight]` in the message; CI then does
+  an unsigned build instead. Docs-only (`*.md`) commits skip CI entirely.
