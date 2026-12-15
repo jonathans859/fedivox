@@ -5,7 +5,7 @@ import SwiftUI
 /// A post in its thread, as one list of posts that all read the same: the
 /// posts it answers, the post, the replies. The thread loads first, then the
 /// whole list is shown at once, scrolled to the post, with VoiceOver on it.
-/// Activating any post opens its details; the others also offer View thread.
+/// Activating any post opens its details.
 struct ThreadView: View {
 	@State private var model: PostDetailModel
 	@State private var route: Route?
@@ -74,7 +74,7 @@ struct ThreadView: View {
 			status: status,
 			label: model.label(for: status, templates: .default, settings: .default),
 			summary: model.summary(for: status, settings: .default),
-			opensDetails: true,
+			inThread: true,
 			isCurrent: isCurrent
 		) {
 			route = $0

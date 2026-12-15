@@ -24,6 +24,7 @@ struct RootView: View {
 			}
 		}
 		.environment(services.accounts.current.map { services.interactions(for: $0) })
+		.environment(services.settings)
 		.environment(\.compose, services.accounts.current == nil ? nil : ComposeAction { composing = ComposeRequest(replyTo: $0) })
 		.sheet(item: $composing) { request in
 			if let account = services.accounts.current {

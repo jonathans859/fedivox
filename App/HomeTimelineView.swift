@@ -17,6 +17,7 @@ struct HomeTimelineView: View {
 	/// True while opening at the saved position, when what VoiceOver or the
 	/// screen shows isn't what the person chose to read.
 	@State private var isRepositioning = false
+	@State private var showingSettings = false
 	@AccessibilityFocusState private var focusedPost: String?
 	/// The screen opened from a post: the post itself, a profile.
 	@State private var route: Route?
@@ -50,6 +51,7 @@ struct HomeTimelineView: View {
 				}
 				ToolbarItem(placement: .topBarTrailing) {
 					Menu {
+						Button("Settings") { showingSettings = true }
 						Button("Sign out of \(account.handle)", role: .destructive) {
 							confirmingSignOut = true
 						}
@@ -59,6 +61,9 @@ struct HomeTimelineView: View {
 						Label("Account", systemImage: "person.crop.circle")
 					}
 				}
+			}
+			.sheet(isPresented: $showingSettings) {
+				SettingsView(settings: services.settings, versionDescription: services.versionDescription)
 			}
 			.confirmationDialog("Sign out of \(account.handle)?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
 				Button("Sign out", role: .destructive) {

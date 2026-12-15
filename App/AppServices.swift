@@ -11,6 +11,7 @@ import Observation
 @Observable
 final class AppServices {
 	let accounts: AccountStore
+	let settings = AppSettings()
 	let signIn: SignInModel
 	@ObservationIgnored let transport: any HTTPTransport
 	@ObservationIgnored let userAgent: String

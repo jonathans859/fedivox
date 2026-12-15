@@ -12,15 +12,16 @@ struct StatusRow: View {
 	let status: Status
 	let label: String
 	let summary: PostSummary
-	/// In a thread, activating a post opens its details (you're already in
-	/// its thread); elsewhere it opens the thread.
-	var opensDetails = false
-	/// The post a thread was opened for: marked, and without View thread.
+	/// In a thread, activating a post opens its details: you're in its
+	/// thread already. Elsewhere the setting decides.
+	var inThread = false
+	/// The post a thread was opened for.
 	var isCurrent = false
 	/// Opens another screen: the post, a profile.
 	let navigate: (Route) -> Void
 
 	@Environment(Interactions.self) private var interactions: Interactions?
+	@Environment(AppSettings.self) private var settings: AppSettings?
 	@Environment(\.compose) private var compose
 	@Environment(\.openURL) private var openURL
 	@Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
@@ -40,8 +41,9 @@ struct StatusRow: View {
 			.accessibilityAction(.default) { navigate(opens) }
 			// Named actions are the only VoiceOver path. They're listed in
 			// reverse order of declaration, so this reads: Reply, Boost,
-			// Favourite, Bookmark, View details or View thread, View profile,
-			// Open links, Open in browser, Copy link.
+			// Favourite, Bookmark, View details or View thread (whichever
+			// activating doesn't do; neither in a thread), View profile, Open
+			// links, Open in browser, Copy link.
 			.accessibilityActions {
 				if let url = postURL {
 					Button("Copy link") { copy(url) }
@@ -51,10 +53,8 @@ struct StatusRow: View {
 					Button("Open links") { showingLinks = true }
 				}
 				Button(people.count == 1 ? "View profile" : "View profiles") { viewProfile() }
-				if !opensDetails {
-					Button("View details") { navigate(.post(status)) }
-				} else if !isCurrent {
-					Button("View thread") { navigate(.thread(status)) }
+				if let other = otherView {
+					Button(other.name) { navigate(other.route) }
 				}
 				if let interactions {
 					Button(Interaction.bookmark.actionName(isOn: interactions.isOn(.bookmark, for: status))) { act(.bookmark) }
@@ -81,10 +81,8 @@ struct StatusRow: View {
 						Button(Interaction.favourite.actionName(isOn: interactions.isOn(.favourite, for: status))) { act(.favourite) }
 						Button(Interaction.bookmark.actionName(isOn: interactions.isOn(.bookmark, for: status))) { act(.bookmark) }
 					}
-					if !opensDetails {
-						Button("View details") { navigate(.post(status)) }
-					} else if !isCurrent {
-						Button("View thread") { navigate(.thread(status)) }
+					if let other = otherView {
+						Button(other.name) { navigate(other.route) }
 					}
 					Button(people.count == 1 ? "View profile" : "View profiles") { viewProfile() }
 					if !links.isEmpty {
@@ -243,9 +241,24 @@ struct StatusRow: View {
 
 	// MARK: Actions
 
-	/// What activating the post opens.
+	/// What activating the post opens: in a thread its details, elsewhere
+	/// what the setting says.
 	private var opens: Route {
-		opensDetails ? .post(status) : .thread(status)
+		if inThread || settings?.postActivation == .details {
+			return .post(status)
+		}
+		return .thread(status)
+	}
+
+	/// The view activating doesn't open, as an action. None in a thread.
+	private var otherView: (name: String, route: Route)? {
+		if inThread {
+			return nil
+		}
+		if settings?.postActivation == .details {
+			return ("View thread", .thread(status))
+		}
+		return ("View details", .post(status))
 	}
 
 	private var people: [PersonChoice] {
