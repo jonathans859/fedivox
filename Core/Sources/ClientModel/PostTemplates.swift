@@ -8,64 +8,78 @@ public enum TemplateKind: String, Sendable, Hashable, Codable, CaseIterable {
 	case notification
 }
 
-/// The templates that turn posts and notifications into what VoiceOver reads,
-/// parsed once. A template with a mistake falls back to the plain
-/// "author: text" until it's fixed, so a typo never leaves posts silent.
+/// How one kind is turned into text: built from parts in the template
+/// builder, or written by hand in the template language for full control.
+public enum TemplateDefinition: Sendable, Hashable, Codable {
+	case layout(TemplateLayout)
+	case written(String)
+}
+
+/// The templates that turn posts and notifications into what VoiceOver reads.
+/// A written template with a mistake falls back to the plain "author: text"
+/// until it's fixed, so a typo never leaves posts silent.
 public struct PostTemplates: Sendable {
 	/// Most important first: who, then what they wrote, then the extras, then
-	/// when. Each line is left out when it's empty.
-	public static let defaultSources: [TemplateKind: String] = [
-		.post: """
-			{{ author }}{% if reply_to %}, replying to {{ reply_to }}{% endif %}
-			{% if content_warning %}Content warning: {{ content_warning }}{% endif %}
-			{{ text }}
-			{% if quote_text %}Quoting {{ quote_author }}: {{ quote_text }}{% endif %}{{ quote_status }}
-			{{ media }}
-			{{ poll }}
-			{{ card }}
-			{{ time }}{% if visibility %}, {{ visibility }}{% endif %}{% if edited %}, edited{% endif %}
-			""",
-		.boost: """
-			{{ booster }} boosted {{ author }}
-			{% if content_warning %}Content warning: {{ content_warning }}{% endif %}
-			{{ text }}
-			{% if quote_text %}Quoting {{ quote_author }}: {{ quote_text }}{% endif %}{{ quote_status }}
-			{{ media }}
-			{{ poll }}
-			{{ card }}
-			{{ time }}
-			""",
-		.notification: """
-			{{ actor }} {{ action }}
-			{% if content_warning %}Content warning: {{ content_warning }}{% endif %}
-			{{ text }}
-			{{ media }}
-			{{ poll }}
-			{{ time }}
-			""",
+	/// when. Empty parts leave nothing behind.
+	public static let defaultLayouts: [TemplateKind: TemplateLayout] = [
+		.post: TemplateLayout([.field("author"), .separator(.comma), suggested("reply_to")] + body + [.separator(.newLine)] + postFooter),
+		.boost: TemplateLayout([suggested("booster"), .field("author")] + body + [.separator(.newLine), .field("time")]),
+		.notification: TemplateLayout([.field("actor"), .field("action")] + notificationBody + [.separator(.newLine), .field("time")]),
 	]
 
-	public private(set) var sources: [TemplateKind: String]
-	private var parsed: [TemplateKind: Result<Template, TemplateError>]
+	private static let body: [TemplatePart] = [
+		.separator(.newLine), suggested("content_warning"),
+		.separator(.newLine), .field("text"),
+		.separator(.newLine), suggested("quote_author"), .field("quote_text"), .field("quote_status"),
+		.separator(.newLine), .field("media"),
+		.separator(.newLine), .field("poll"),
+		.separator(.newLine), .field("card"),
+	]
 
-	/// Kinds missing from `sources` use the defaults.
-	public init(sources: [TemplateKind: String] = [:]) {
-		self.sources = Self.defaultSources.merging(sources) { _, custom in custom }
-		self.parsed = self.sources.mapValues(Self.parse)
+	private static let notificationBody: [TemplatePart] = [
+		.separator(.newLine), suggested("content_warning"),
+		.separator(.newLine), .field("text"),
+		.separator(.newLine), .field("media"),
+		.separator(.newLine), .field("poll"),
+	]
+
+	private static let postFooter: [TemplatePart] = [
+		.field("time"), .separator(.comma), .field("visibility"), .separator(.comma), suggested("edited"),
+	]
+
+	/// A field with the catalog's suggested text, as the builder adds it.
+	private static func suggested(_ name: String) -> TemplatePart {
+		let all = PostVariables.catalog + PostVariables.notificationCatalog
+		return all.first { $0.name == name }?.part ?? .field(name)
+	}
+
+	public private(set) var definitions: [TemplateKind: TemplateDefinition]
+	private var parsed: [TemplateKind: Result<Template, TemplateError>] = [:]
+
+	/// Kinds missing from `definitions` use the default layouts.
+	public init(_ definitions: [TemplateKind: TemplateDefinition] = [:]) {
+		self.definitions = Self.defaultLayouts.mapValues(TemplateDefinition.layout)
+		for (kind, definition) in definitions {
+			set(definition, for: kind)
+		}
 	}
 
 	public static let `default` = PostTemplates()
 
-	public mutating func setSource(_ source: String, for kind: TemplateKind) {
-		sources[kind] = source
-		parsed[kind] = Self.parse(source)
+	public mutating func set(_ definition: TemplateDefinition, for kind: TemplateKind) {
+		definitions[kind] = definition
+		if case .written(let source) = definition {
+			parsed[kind] = Self.parse(source)
+		} else {
+			parsed[kind] = nil
+		}
 	}
 
 	public mutating func resetToDefault(_ kind: TemplateKind) {
-		setSource(Self.defaultSources[kind] ?? "", for: kind)
+		set(.layout(Self.defaultLayouts[kind] ?? TemplateLayout([])), for: kind)
 	}
 
-	/// The mistake in a kind's template, if it has one.
+	/// The mistake in a written template, if it has one.
 	public func error(for kind: TemplateKind) -> TemplateError? {
 		if case .failure(let error)? = parsed[kind] { return error }
 		return nil
@@ -82,11 +96,24 @@ public struct PostTemplates: Sendable {
 		render(.notification, PostVariables.values(for: notification, in: environment))
 	}
 
-	func render(_ kind: TemplateKind, _ values: [String: TemplateValue]) -> String {
-		if case .success(let template)? = parsed[kind] {
-			return template.render(values)
+	/// Also what the builder's live preview shows, for the sample values.
+	public func render(_ kind: TemplateKind, _ values: [String: TemplateValue]) -> String {
+		let text: String
+		switch definitions[kind] {
+		case .layout(let layout)?:
+			text = layout.render(values)
+		case .written?:
+			if case .success(let template)? = parsed[kind] {
+				text = template.render(values)
+			} else {
+				text = ""
+			}
+		case nil:
+			text = ""
 		}
-		return Self.fallback(kind, values)
+		// A layout with every part removed, or a template that renders
+		// nothing, would leave the item silent.
+		return text.isEmpty ? Self.fallback(kind, values) : text
 	}
 
 	/// "Alice: text", or "Bob followed you", without any template.

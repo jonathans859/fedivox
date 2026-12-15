@@ -16,18 +16,17 @@ import Testing
 		try MastodonJSON.decoder().decode(Status.self, from: TestFixtures.data(name))
 	}
 
-	@Test func everyDefaultParses() {
+	@Test func everyKindHasADefaultLayout() {
 		for kind in TemplateKind.allCases {
-			#expect(PostTemplates.default.error(for: kind) == nil, "\(kind)")
-			#expect(PostTemplates.defaultSources[kind] != nil, "\(kind)")
+			#expect(PostTemplates.defaultLayouts[kind]?.parts.isEmpty == false, "\(kind)")
+			#expect(PostTemplates.default.definitions[kind] == PostTemplates.defaultLayouts[kind].map(TemplateDefinition.layout))
 		}
 	}
 
-	@Test func defaultsOnlyUseKnownNames() throws {
+	@Test func defaultsOnlyUseKnownNames() {
 		let known = Set(PostVariables.catalog.map(\.name) + PostVariables.notificationCatalog.map(\.name))
-		for (kind, source) in PostTemplates.defaultSources {
-			let names = try Template(source).names
-			#expect(names.subtracting(known).isEmpty, "\(kind): \(names.subtracting(known))")
+		for (kind, layout) in PostTemplates.defaultLayouts {
+			#expect(layout.names.subtracting(known).isEmpty, "\(kind): \(layout.names.subtracting(known))")
 		}
 	}
 
@@ -63,9 +62,9 @@ import Testing
 		#expect(labels[1].split(separator: "\n").count == 2)
 	}
 
-	@Test func aBrokenTemplateFallsBackAndReportsItsMistake() throws {
+	@Test func aBrokenWrittenTemplateFallsBackAndReportsItsMistake() throws {
 		var templates = PostTemplates()
-		templates.setSource("{{ author }} {% if text %}", for: .post)
+		templates.set(.written("{{ author }} {% if text %}"), for: .post)
 		#expect(templates.error(for: .post)?.message == "Line 1: The {% if %} here has no {% endif %}.")
 		var env = environment
 		env.settings.contentWarnings = .textOnly
@@ -74,12 +73,17 @@ import Testing
 
 		templates.resetToDefault(.post)
 		#expect(templates.error(for: .post) == nil)
-		#expect(templates.sources[.post] == PostTemplates.defaultSources[.post])
+		#expect(templates.definitions[.post] == PostTemplates.default.definitions[.post])
+	}
+
+	@Test func anEmptyLayoutStillReadsSomething() throws {
+		let templates = PostTemplates([.post: .layout(TemplateLayout([]))])
+		#expect(templates.label(for: try status("status"), in: environment) == "Alice: Content warning: Flashing lights")
 	}
 
 	@Test func customTemplatesReplaceOnlyTheirKind() throws {
-		let templates = PostTemplates(sources: [.post: "{{ handle }} says {{ text }}"])
-		#expect(templates.sources[.boost] == PostTemplates.defaultSources[.boost])
+		let templates = PostTemplates([.post: .written("{{ handle }} says {{ text }}")])
+		#expect(templates.definitions[.boost] == PostTemplates.default.definitions[.boost])
 		var env = environment
 		env.settings.contentWarnings = .textOnly
 		#expect(templates.label(for: try status("status"), in: env) == "alice says Our new #accessibility video is out, @bob! :wave:")

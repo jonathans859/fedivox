@@ -5,6 +5,22 @@ import MastodonAPI
 public struct TemplateVariable: Sendable, Hashable {
 	public let name: String
 	public let summary: String
+	/// Text the template builder puts before or after the field when it's
+	/// added. True/false fields need some, since they insert no text of their own.
+	public let suggestedBefore: String
+	public let suggestedAfter: String
+
+	init(name: String, summary: String, before: String = "", after: String = "") {
+		self.name = name
+		self.summary = summary
+		self.suggestedBefore = before
+		self.suggestedAfter = after
+	}
+
+	/// The field as a builder part, with its suggested text.
+	public var part: TemplatePart {
+		.field(name, before: suggestedBefore, after: suggestedAfter)
+	}
 }
 
 /// Builds the values templates read for a post or a notification.
@@ -14,32 +30,32 @@ public enum PostVariables {
 		.init(name: "author", summary: "The author's display name."),
 		.init(name: "handle", summary: "The author's handle, like alice@example.social."),
 		.init(name: "text", summary: "The post's text. Empty when a content warning hides it."),
-		.init(name: "content_warning", summary: "The content warning, if there is one."),
-		.init(name: "text_hidden", summary: "True when a content warning hides the text."),
+		.init(name: "content_warning", summary: "The content warning, if there is one.", before: "Content warning:"),
+		.init(name: "text_hidden", summary: "True when a content warning hides the text.", before: "text hidden"),
 		.init(name: "time", summary: "When it was posted, in the format chosen in settings."),
 		.init(name: "relative_time", summary: "When it was posted, like 4 minutes ago."),
 		.init(name: "absolute_time", summary: "The date and time it was posted."),
 		.init(name: "visibility", summary: "Unlisted, followers only or mentioned people only. Empty for public posts."),
-		.init(name: "replies", summary: "Number of replies."),
-		.init(name: "boosts", summary: "Number of boosts."),
-		.init(name: "favourites", summary: "Number of favourites."),
-		.init(name: "quotes", summary: "Number of quotes."),
+		.init(name: "replies", summary: "Number of replies, like 3 replies. Empty when there are none."),
+		.init(name: "boosts", summary: "Number of boosts, like 3 boosts. Empty when there are none."),
+		.init(name: "favourites", summary: "Number of favourites, like 3 favourites. Empty when there are none."),
+		.init(name: "quotes", summary: "Number of quotes, like 3 quotes. Empty when there are none."),
 		.init(name: "media", summary: "The attachments, with their descriptions."),
-		.init(name: "media_count", summary: "Number of attachments."),
-		.init(name: "sensitive", summary: "True when the media is marked sensitive."),
+		.init(name: "media_count", summary: "Number of attachments, like 2 attachments. Empty when there are none."),
+		.init(name: "sensitive", summary: "True when the media is marked sensitive.", before: "sensitive media"),
 		.init(name: "poll", summary: "The poll, its options and results."),
 		.init(name: "card", summary: "The link preview's title and site."),
-		.init(name: "quote_author", summary: "Who wrote the quoted post."),
+		.init(name: "quote_author", summary: "Who wrote the quoted post.", before: "Quoting", after: ":"),
 		.init(name: "quote_text", summary: "The quoted post's text."),
 		.init(name: "quote_status", summary: "Why a quoted post can't be shown, if it can't."),
-		.init(name: "booster", summary: "Who boosted it, for boosts."),
-		.init(name: "reply_to", summary: "Who it replies to, when that's known."),
-		.init(name: "is_reply", summary: "True for replies."),
-		.init(name: "edited", summary: "True when the post was edited."),
+		.init(name: "booster", summary: "Who boosted it, for boosts.", after: "boosted"),
+		.init(name: "reply_to", summary: "Who it replies to, when that's known.", before: "replying to"),
+		.init(name: "is_reply", summary: "True for replies.", before: "reply"),
+		.init(name: "edited", summary: "True when the post was edited.", before: "edited"),
 		.init(name: "language", summary: "The language code, like en."),
-		.init(name: "favourited", summary: "True when you favourited it."),
-		.init(name: "boosted", summary: "True when you boosted it."),
-		.init(name: "bookmarked", summary: "True when you bookmarked it."),
+		.init(name: "favourited", summary: "True when you favourited it.", before: "favourited by you"),
+		.init(name: "boosted", summary: "True when you boosted it.", before: "boosted by you"),
+		.init(name: "bookmarked", summary: "True when you bookmarked it.", before: "bookmarked"),
 	]
 
 	/// The names a notification template adds to the post's.
@@ -74,13 +90,13 @@ public enum PostVariables {
 		values["time"] = .text(settings.timeFormat == .relative ? relative : absolute)
 		values["visibility"] = .text(visibility(shown.visibility))
 
-		values["replies"] = .number(shown.repliesCount)
-		values["boosts"] = .number(shown.reblogsCount)
-		values["favourites"] = .number(shown.favouritesCount)
-		values["quotes"] = .number(shown.quotesCount ?? 0)
+		values["replies"] = .text(countText(shown.repliesCount, "reply", "replies"))
+		values["boosts"] = .text(countText(shown.reblogsCount, "boost"))
+		values["favourites"] = .text(countText(shown.favouritesCount, "favourite"))
+		values["quotes"] = .text(countText(shown.quotesCount ?? 0, "quote"))
 
 		values["media"] = .text(hidden ? "" : media(shown.mediaAttachments))
-		values["media_count"] = .number(shown.mediaAttachments.count)
+		values["media_count"] = .text(countText(shown.mediaAttachments.count, "attachment"))
 		values["sensitive"] = .flag(shown.sensitive && !shown.mediaAttachments.isEmpty)
 		values["poll"] = .text(hidden ? "" : shown.poll.map { poll($0, in: environment) } ?? "")
 		values["card"] = .text(hidden ? "" : shown.card.map(card) ?? "")
@@ -132,6 +148,11 @@ public enum PostVariables {
 	}
 
 	// MARK: Pieces
+
+	/// "3 replies", or nothing for none, so it reads and checks naturally.
+	static func countText(_ count: Int, _ singular: String, _ plural: String? = nil) -> String {
+		count > 0 ? SpokenText.count(count, singular, plural) : ""
+	}
 
 	static func visibility(_ visibility: Visibility) -> String {
 		switch visibility {

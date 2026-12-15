@@ -90,7 +90,12 @@ them, then write our own code, wording, templates and sounds. Nothing is copied.
 - [ ] Mention/hashtag suggestions in the composer, VoiceOver-friendly
 
 ### M6 – Templates, sounds and keyboard
-- [ ] Template editor (post/boost/notification) with preview, read by VoiceOver
+- [ ] Template builder (post/boost/notification), no syntax needed (decided 2026-12-15). The model is done (`TemplateLayout`):
+      - A list of parts: fields from the catalog (each with a short description, plus optional text before and after it that only appears when the field has a value), the user's own text, and separators (space, comma, colon, full stop, new line). Empty fields leave no stray separators.
+      - Reorder with drag in edit mode **and** the VoiceOver actions "Move up" and "Move down". Each part is one element ("Author", "Comma", "Text: says") with Edit and Delete actions.
+      - "Add part" lists the fields with their descriptions, then text and the separators.
+      - A live preview below as one element that reads like the real post, with a choice of sample: a plain post, one with a content warning, a boost, a notification. Use recent real posts when signed in.
+      - Advanced: write the template in the `{% if %}` syntax instead, with mistakes read out by line. Reset to default.
 - [ ] Our own sound pack, each cue toggleable, mixing with VoiceOver via the audio session
 - [ ] Hardware keyboard shortcuts + quick-action keys, customisable
 - [ ] Haptics as an alternative to sounds

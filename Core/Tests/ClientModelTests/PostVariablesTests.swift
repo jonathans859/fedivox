@@ -65,7 +65,8 @@ private extension Dictionary where Key == String, Value == TemplateValue {
 		#expect(values["is_reply"] == .flag(true))
 		#expect(values.text("reply_to") == "bob@other.example")
 		#expect(values["edited"] == .flag(true))
-		#expect(values["favourites"] == .number(11))
+		#expect(values.text("favourites") == "11 favourites")
+		#expect(values.text("replies") == "2 replies")
 		#expect(values["boosted"] == .flag(true))
 		#expect(values["sensitive"] == .flag(true))
 	}
