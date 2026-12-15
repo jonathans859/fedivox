@@ -21,6 +21,7 @@ let package = Package(
 		// Shared by the test targets; never part of the app.
 		.target(
 			name: "TestFixtures",
+			dependencies: ["MastodonAPI"],
 			path: "Tests/TestFixtures",
 			resources: [.copy("Fixtures")]
 		),

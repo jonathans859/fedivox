@@ -1,25 +1,43 @@
 import ClientModel
 import SwiftUI
 
-/// Placeholder until sign-in lands (M3). It already follows the house rules:
-/// semantic fonts, a real header, one clear element per piece of information.
+/// Sign-in until an account exists, then the signed-in screens.
 struct RootView: View {
+	let services: AppServices
+
 	var body: some View {
 		NavigationStack {
-			VStack(spacing: 16) {
-				Text("Not signed in")
-					.font(.title2)
-					.accessibilityAddTraits(.isHeader)
-				Text("Signing in to a Mastodon server comes in a later build.")
-					.font(.body)
-					.multilineTextAlignment(.center)
+			if let account = services.accounts.current {
+				AccountHomeView(account: account, services: services)
+			} else {
+				SignInView(model: services.signIn, loadProblem: services.accounts.loadProblem)
 			}
-			.padding()
-			.navigationTitle(AppInfo.displayName)
 		}
 	}
 }
 
-#Preview {
-	RootView()
+/// Stands in for the home timeline (#14): who is signed in, and signing out.
+struct AccountHomeView: View {
+	let account: SignedInAccount
+	let services: AppServices
+	@State private var confirmingSignOut = false
+
+	var body: some View {
+		List {
+			Text("Signed in as \(account.displayName.isEmpty ? account.username : account.displayName), \(account.handle).")
+				.font(.headline)
+				.accessibilityAddTraits(.isHeader)
+			Button("Sign out", role: .destructive) {
+				confirmingSignOut = true
+			}
+		}
+		.navigationTitle(AppInfo.displayName)
+		.confirmationDialog("Sign out of \(account.handle)?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
+			Button("Sign out", role: .destructive) {
+				Task {
+					try? await services.signOut(account)
+				}
+			}
+		}
+	}
 }
