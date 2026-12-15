@@ -4,7 +4,7 @@ This file holds the roadmap, the decisions and the background. Only the current
 milestone has GitHub Issues (https://github.com/jonathans859/fedivox/issues); the
 next milestone's issues are created when it starts.
 
-Status: **M1 done (2026-12-15). M0's App Store Connect record waits until M3. Next: M2.**
+Status: **M2 done (2026-12-15). M0's App Store Connect record waits until M3. Next: M3.**
 
 ## Decisions made
 
@@ -63,11 +63,11 @@ them, then write our own code, wording, templates and sounds. Nothing is copied.
 - [x] JSON fixtures from a real instance, tests on Linux + Windows
 
 ### M2 – Text and templates (ClientModel)
-- [ ] HTML to plain text for VoiceOver (paragraphs, line breaks, links, mentions, hashtags), Own small parser or SwiftSoup? Decide before starting
-- [ ] Template engine: Jinja-style subset (`{{ var }}`, `{% if %}…{% endif %}`). Falls back to `author: content` on a syntax error
-- [ ] Template variables (author, username, content, relative_time, visibility, counts, media, poll, booster, quote_*, ...) built from a Status
-- [ ] Write our default templates (post, boost, quote, favourite), tuned for VoiceOver
-- [ ] Settings enums: timestamp format, CW display, emoji in names, sort order
+- [x] HTML to plain text for VoiceOver (paragraphs, line breaks, links, mentions, hashtags). Our own small parser: real post HTML only uses `p`, `br`, `span` and `a`
+- [x] Template engine: Jinja-style subset (`{{ var }}`, `{% if %}…{% endif %}`). Falls back to `author: content` on a syntax error
+- [x] Template variables (author, handle, text, times, visibility, counts, media, poll, card, booster, quote_*, ...) built from a Status or a notification, listed in a catalog. Relative times use our own rules (Foundation's relative styles round loosely and differ on Windows)
+- [x] Write our default templates (post, boost, notification), tuned for VoiceOver. Quotes are part of the post template; empty lines are dropped
+- [x] Settings enums: timestamp format, CW display, emoji in names, sort order
 
 ### M3 – Read-only MVP (first TestFlight build)
 - [ ] Sign-in: instance field → OAuth via `ASWebAuthenticationSession` → token in Keychain
@@ -90,7 +90,7 @@ them, then write our own code, wording, templates and sounds. Nothing is copied.
 - [ ] Mention/hashtag suggestions in the composer, VoiceOver-friendly
 
 ### M6 – Templates, sounds and keyboard
-- [ ] Template editor (post/boost/quote/favourite) with preview, read by VoiceOver
+- [ ] Template editor (post/boost/notification) with preview, read by VoiceOver
 - [ ] Our own sound pack, each cue toggleable, mixing with VoiceOver via the audio session
 - [ ] Hardware keyboard shortcuts + quick-action keys, customisable
 - [ ] Haptics as an alternative to sounds

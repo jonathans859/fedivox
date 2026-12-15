@@ -26,7 +26,9 @@ public struct Template: Sendable, Hashable {
 	}
 
 	/// The text with values filled in. Runs of spaces left by empty values
-	/// collapse to one, and spaces at the start and end of lines are trimmed.
+	/// collapse to one, spaces at the start and end of lines are trimmed, and
+	/// empty lines are dropped: the text is read aloud, where a blank line is
+	/// only a longer pause.
 	public func render(_ values: [String: TemplateValue]) -> String {
 		var output = ""
 		Self.render(nodes, values: values, into: &output)
@@ -51,10 +53,10 @@ public struct Template: Sendable, Hashable {
 	}
 
 	private static func tidy(_ text: String) -> String {
-		let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map { line in
-			line.split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ")
-		}
-		return lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+		text.split(separator: "\n")
+			.map { $0.split(separator: " ").joined(separator: " ") }
+			.filter { !$0.isEmpty }
+			.joined(separator: "\n")
 	}
 
 	public static func == (lhs: Template, rhs: Template) -> Bool {

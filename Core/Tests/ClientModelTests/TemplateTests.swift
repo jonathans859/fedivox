@@ -55,6 +55,13 @@ import Testing
 		#expect(try render("  {{ a }}  \n  {{ b }}  ", ["a": "x", "b": "y"]) == "x\ny")
 	}
 
+	@Test func emptyLinesAreDropped() throws {
+		let source = "{{ a }}\n{% if b %}\n{{ b }}\n{% endif %}\n\n{{ c }}\n"
+		#expect(try render(source, ["a": "one", "c": "three"]) == "one\nthree")
+		#expect(try render(source, ["a": "one", "b": "two", "c": "three"]) == "one\ntwo\nthree")
+		#expect(try render("{{ text }}", ["text": "para one\n\npara two"]) == "para one\npara two")
+	}
+
 	@Test func commentsAndLoneBracesAreFine() throws {
 		#expect(try render("{# a note #}{a} {{ x }} }", ["x": "y"]) == "{a} y }")
 	}
