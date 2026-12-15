@@ -47,6 +47,14 @@ final class AuditTests: XCTestCase {
 		XCTAssertTrue(notification.waitForExistence(timeout: 10), "Notifications show")
 		try audit.run(on: app, screen: "Notifications")
 
+		app.tabBars.buttons["Timelines"].tap()
+		XCTAssertTrue(app.navigationBars["Timelines"].waitForExistence(timeout: 10), "The timelines tab opens")
+		XCTAssertTrue(app.staticTexts["Lists"].waitForExistence(timeout: 10), "Lists load")
+		try audit.run(on: app, screen: "Timelines")
+		app.buttons["Bookmarks"].tap()
+		XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "post").firstMatch.waitForExistence(timeout: 10), "Bookmarks show")
+		try audit.run(on: app, screen: "Bookmarks")
+
 		audit.assertClean()
 	}
 

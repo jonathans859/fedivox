@@ -52,8 +52,14 @@ struct DemoTransport: HTTPTransport {
 	func send(_ request: HTTPRequest) async throws -> HTTPResponse {
 		let parts = request.url.path.split(separator: "/").map(String.init)
 		switch parts {
-		case ["api", "v1", "timelines", "home"]:
+		case ["api", "v1", "timelines", "home"], ["api", "v1", "timelines", "public"], ["api", "v1", "bookmarks"], ["api", "v1", "favourites"]:
 			return Self.json("live-home")
+		case let path where path.count == 5 && path.starts(with: ["api", "v1", "timelines"]):
+			return Self.json("live-home")
+		case ["api", "v1", "lists"]:
+			return Self.json(text: #"[{"id":"1","title":"Friends"},{"id":"2","title":"Accessibility people"}]"#)
+		case ["api", "v1", "followed_tags"]:
+			return Self.json(text: #"[{"name":"accessibility","url":"https://home.example/tags/accessibility"}]"#)
 		case ["api", "v1", "notifications", "unread_count"]:
 			return Self.json(text: #"{"count":3}"#)
 		case ["api", "v1", "notifications"]:

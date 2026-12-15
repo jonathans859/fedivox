@@ -18,15 +18,8 @@ struct HomeTimelineView: View {
 	}
 
 	var body: some View {
-		TimelineList(timeline: timeline, client: client, isOnline: services.isOnline) { status, navigate in
-			StatusRow(
-				status: status,
-				label: timeline.label(for: status, templates: .default, settings: .default),
-				summary: timeline.summary(for: status, settings: .default),
-				navigate: navigate
-			)
-		}
-		.navigationTitle("Home")
+		StatusTimelineView(timeline: timeline, client: client)
+			.navigationTitle("Home")
 		.accountToolbar(account, services: services, newPost: true)
 	}
 }

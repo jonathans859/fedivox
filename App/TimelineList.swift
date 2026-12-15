@@ -10,8 +10,6 @@ import UIKit
 struct TimelineList<Item: TimelineItem, Row: View>: View {
 	let timeline: Timeline<Item>
 	let client: MastodonClient
-	/// Whether the device is online, to retry a failed first load.
-	let isOnline: Bool
 	var emptyImage = "text.bubble"
 	/// The row for an item, given a way to open another screen.
 	@ViewBuilder let row: (Item, @escaping (Route) -> Void) -> Row
@@ -29,6 +27,8 @@ struct TimelineList<Item: TimelineItem, Row: View>: View {
 	@AccessibilityFocusState private var focusedPost: String?
 	/// The screen opened from an item: a post, a profile.
 	@State private var route: Route?
+	/// Whether the device is online, to retry a failed first load.
+	@Environment(\.isOnline) private var isOnline
 	@Environment(\.scenePhase) private var scenePhase
 	@Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 
@@ -216,5 +216,46 @@ struct TimelineList<Item: TimelineItem, Row: View>: View {
 				Task { await timeline.loadOlder() }
 			}
 		}
+	}
+}
+
+extension EnvironmentValues {
+	/// Whether the device has a connection.
+	@Entry var isOnline = true
+}
+
+/// A timeline of posts: Home, a list, a hashtag, bookmarks.
+struct StatusTimelineView: View {
+	let timeline: TimelineModel
+	let client: MastodonClient
+
+	var body: some View {
+		TimelineList(timeline: timeline, client: client) { status, navigate in
+			StatusRow(
+				status: status,
+				label: timeline.label(for: status, templates: .default, settings: .default),
+				summary: timeline.summary(for: status, settings: .default),
+				navigate: navigate
+			)
+		}
+	}
+}
+
+/// A timeline of posts opened from the Timelines tab or a hashtag, with its
+/// own model.
+struct StatusTimelineScreen: View {
+	let title: String
+	let client: MastodonClient
+	@State private var timeline: TimelineModel
+
+	init(_ source: StatusTimeline, title: String, client: MastodonClient) {
+		self.title = title
+		self.client = client
+		_timeline = State(initialValue: TimelineModel(source: .statuses(source, client: client)))
+	}
+
+	var body: some View {
+		StatusTimelineView(timeline: timeline, client: client)
+			.navigationTitle(title)
 	}
 }

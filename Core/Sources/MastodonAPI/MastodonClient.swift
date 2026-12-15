@@ -75,6 +75,26 @@ public struct MastodonClient: Sendable {
 		try await postForm("/api/v1/follow_requests/\(Self.pathComponent(accountID))/reject", fields: [])
 	}
 
+	/// A page of one of the other timelines, newest first. `maxID` and
+	/// `minID` only work where `pagesByPostID`; the rest page through the
+	/// Link header.
+	public func statuses(from timeline: StatusTimeline, limit: Int? = nil, maxID: String? = nil, minID: String? = nil) async throws -> Page<Status> {
+		var query = limitQuery(limit) + timeline.query
+		if let maxID { query.append(URLQueryItem(name: "max_id", value: maxID)) }
+		if let minID { query.append(URLQueryItem(name: "min_id", value: minID)) }
+		return try await page(url(for: timeline.path, query: query))
+	}
+
+	/// The signed-in account's lists.
+	public func lists() async throws -> [MastodonList] {
+		try await get("/api/v1/lists")
+	}
+
+	/// The hashtags the signed-in account follows (the first page; up to 200).
+	public func followedHashtags() async throws -> [Tag] {
+		try await get("/api/v1/followed_tags", query: [URLQueryItem(name: "limit", value: "200")])
+	}
+
 	/// The saved reading positions, by timeline name. Timelines without one
 	/// are missing from the answer.
 	public func markers(_ timelines: [MarkerTimeline]) async throws -> [String: Marker] {

@@ -26,6 +26,13 @@ public struct TimelineWords: Sendable, Equatable {
 	}
 
 	public static let posts = TimelineWords(singular: "post", plural: "posts", whole: "the timeline", emptyMessage: "Posts from people you follow show up here.")
+	public static let mentions = TimelineWords(singular: "mention", plural: "mentions", whole: "mentions", emptyMessage: "Posts that mention you show up here.")
+	public static let bookmarks = TimelineWords(singular: "post", plural: "posts", whole: "bookmarks", emptyMessage: "Posts you bookmark show up here.")
+	public static let favourites = TimelineWords(singular: "post", plural: "posts", whole: "favourites", emptyMessage: "Posts you favourite show up here.")
+	public static let local = TimelineWords(singular: "post", plural: "posts", whole: "the local timeline", emptyMessage: "Posts from people on your server show up here.")
+	public static let federated = TimelineWords(singular: "post", plural: "posts", whole: "the federated timeline", emptyMessage: "Posts from across the network show up here.")
+	public static let hashtag = TimelineWords(singular: "post", plural: "posts", whole: "the hashtag", emptyMessage: "No one your server knows has used this hashtag yet.")
+	public static let list = TimelineWords(singular: "post", plural: "posts", whole: "the list", emptyMessage: "Posts from the people on this list show up here.")
 	public static let notifications = TimelineWords(singular: "notification", plural: "notifications", whole: "notifications", emptyMessage: "Mentions, boosts, favourites and new followers show up here.")
 }
 
@@ -123,7 +130,62 @@ extension TimelineFeed where Item == Status {
 	}
 }
 
+extension TimelineFeed where Item == Status {
+	/// Local, federated, a hashtag, a list, bookmarks or favourites. None of
+	/// them has a reading position: they open at the newest.
+	public static func statuses(_ timeline: StatusTimeline, client: MastodonClient) -> TimelineFeed {
+		TimelineFeed(
+			load: { request in
+				switch request {
+				case .newest:
+					return try await client.statuses(from: timeline, limit: 40)
+				case .olderThan(let id) where timeline.pagesByPostID:
+					return try await client.statuses(from: timeline, limit: 40, maxID: id)
+				case .newerThan(let id) where timeline.pagesByPostID:
+					return try await client.statuses(from: timeline, limit: 40, minID: id)
+				case .olderThan, .newerThan:
+					// Can't page from a post here: the newest page, whose new
+					// posts the timeline puts on top.
+					return try await client.statuses(from: timeline, limit: 40)
+				case .page(let cursor):
+					return try await client.page(cursor)
+				}
+			},
+			item: { try await client.status(id: $0) },
+			words: words(timeline)
+		)
+	}
+
+	static func words(_ timeline: StatusTimeline) -> TimelineWords {
+		switch timeline {
+		case .local: .local
+		case .federated: .federated
+		case .hashtag: .hashtag
+		case .list: .list
+		case .bookmarks: .bookmarks
+		case .favourites: .favourites
+		}
+	}
+}
+
 extension TimelineFeed where Item == MastodonNotification {
+	/// Notifications that mention you, as their own timeline. No reading
+	/// position: the notifications marker belongs to all of them.
+	public static func mentions(_ client: MastodonClient) -> TimelineFeed {
+		TimelineFeed(
+			load: { request in
+				switch request {
+				case .newest: try await client.notifications(limit: 40, types: [.mention])
+				case .olderThan(let id): try await client.notifications(limit: 40, maxID: id, types: [.mention])
+				case .newerThan(let id): try await client.notifications(limit: 40, minID: id, types: [.mention])
+				case .page(let cursor): try await client.page(cursor)
+				}
+			},
+			item: { try await client.notification(id: $0) },
+			words: .mentions
+		)
+	}
+
 	/// All notifications, opening where the person stopped reading them
 	/// (shared with other apps through the server's markers).
 	public static func notifications(_ client: MastodonClient, syncReadPosition: Bool = true) -> TimelineFeed {

@@ -22,7 +22,21 @@ struct NotificationsView: View {
 	}
 
 	var body: some View {
-		TimelineList(timeline: timeline, client: client, isOnline: services.isOnline, emptyImage: "bell") { notification, navigate in
+		NotificationList(timeline: timeline, client: client)
+			.onChange(of: timeline.savedPositions) { Task { await unread.refresh() } }
+			.onChange(of: timeline.items.first?.id) { Task { await unread.refresh() } }
+			.navigationTitle("Notifications")
+			.accountToolbar(account, services: services)
+	}
+}
+
+/// Notifications, or only mentions, as a list.
+struct NotificationList: View {
+	let timeline: NotificationTimeline
+	let client: MastodonClient
+
+	var body: some View {
+		TimelineList(timeline: timeline, client: client, emptyImage: "bell") { notification, navigate in
 			let label = timeline.label(for: notification, templates: .default, settings: .default)
 			let summary = timeline.summary(for: notification, settings: .default)
 			if let status = notification.status, let post = summary.post {
@@ -40,10 +54,22 @@ struct NotificationsView: View {
 				NotificationRow(notification: notification, label: label, summary: summary, client: client, navigate: navigate)
 			}
 		}
-		.onChange(of: timeline.savedPositions) { Task { await unread.refresh() } }
-		.onChange(of: timeline.items.first?.id) { Task { await unread.refresh() } }
-		.navigationTitle("Notifications")
-		.accountToolbar(account, services: services)
+	}
+}
+
+/// Mentions on their own, opened from the Timelines tab.
+struct MentionsScreen: View {
+	let client: MastodonClient
+	@State private var timeline: NotificationTimeline
+
+	init(client: MastodonClient) {
+		self.client = client
+		_timeline = State(initialValue: NotificationTimeline(source: .mentions(client)))
+	}
+
+	var body: some View {
+		NotificationList(timeline: timeline, client: client)
+			.navigationTitle("Mentions")
 	}
 }
 

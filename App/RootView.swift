@@ -29,6 +29,7 @@ struct RootView: View {
 		}
 		.environment(services.accounts.current.map { services.interactions(for: $0) })
 		.environment(services.settings)
+		.environment(\.isOnline, services.isOnline)
 		.environment(\.compose, services.accounts.current == nil ? nil : ComposeAction { composing = ComposeRequest(replyTo: $0) })
 		.sheet(item: $composing) { request in
 			if let account = services.accounts.current {
@@ -53,7 +54,7 @@ private struct MainTabs: View {
 	@Environment(\.scenePhase) private var scenePhase
 
 	private enum MainTab: Hashable {
-		case home, notifications
+		case home, notifications, timelines
 	}
 
 	init(account: SignedInAccount, services: AppServices) {
@@ -75,6 +76,11 @@ private struct MainTabs: View {
 				}
 			}
 			.badge(unread.count ?? 0)
+			Tab("Timelines", systemImage: "list.bullet", value: MainTab.timelines) {
+				NavigationStack {
+					TimelinesView(account: account, services: services)
+				}
+			}
 		}
 		.task { await unread.refresh() }
 		.onChange(of: tab) { Task { await unread.refresh() } }
