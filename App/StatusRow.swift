@@ -4,10 +4,12 @@ import SwiftUI
 import UIKit
 
 /// One post: a single VoiceOver element whose label comes from the post
-/// template, with everything else as named actions.
+/// template, with everything else as named actions. Activating it opens the
+/// post. It isn't a button, so VoiceOver doesn't add "button" to every post.
 struct StatusRow: View {
 	let status: Status
 	let label: String
+	let open: () -> Void
 
 	@Environment(\.openURL) private var openURL
 	@Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
@@ -17,8 +19,11 @@ struct StatusRow: View {
 		Text(label)
 			.font(.body)
 			.frame(maxWidth: .infinity, alignment: .leading)
+			.contentShape(Rectangle())
+			.onTapGesture(perform: open)
 			.accessibilityElement(children: .ignore)
 			.accessibilityLabel(label)
+			.accessibilityAction(.default, open)
 			// Named actions are the only VoiceOver path. They're listed in
 			// reverse order of declaration, so this reads: Open links, Open in
 			// browser, Copy link.

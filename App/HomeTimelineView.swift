@@ -18,6 +18,9 @@ struct HomeTimelineView: View {
 	/// screen shows isn't what the person chose to read.
 	@State private var isRepositioning = false
 	@AccessibilityFocusState private var focusedPost: String?
+	/// The post shown on its own screen.
+	@State private var openedPost: Status?
+	private let client: MastodonClient
 	@Environment(\.scenePhase) private var scenePhase
 	@Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 
@@ -27,7 +30,9 @@ struct HomeTimelineView: View {
 	init(account: SignedInAccount, services: AppServices) {
 		self.account = account
 		self.services = services
-		_timeline = State(initialValue: TimelineModel(home: account.client(transport: services.transport, userAgent: services.userAgent)))
+		let client = account.client(transport: services.transport, userAgent: services.userAgent)
+		self.client = client
+		_timeline = State(initialValue: TimelineModel(home: client))
 	}
 
 	var body: some View {
@@ -52,6 +57,9 @@ struct HomeTimelineView: View {
 				}
 			}
 			.task { await timeline.loadIfNeeded() }
+			.navigationDestination(item: $openedPost) { status in
+				PostDetailView(status: status, client: client)
+			}
 			.onChange(of: timeline.announcement) { _, announcement in
 				// Newer posts go above the reading position, out of sight, and
 				// a failed refresh changes nothing on screen: say what happened.
@@ -93,7 +101,9 @@ struct HomeTimelineView: View {
 		ScrollViewReader { proxy in
 			List {
 				ForEach(timeline.statuses, id: \.id) { status in
-					StatusRow(status: status, label: timeline.label(for: status, templates: .default, settings: .default))
+					StatusRow(status: status, label: timeline.label(for: status, templates: .default, settings: .default)) {
+						openedPost = status
+					}
 						.id(status.id)
 						.accessibilityFocused($focusedPost, equals: status.id)
 						.onAppear {

@@ -186,13 +186,28 @@ public enum PostVariables {
 
 	/// "Poll: Yes, 70%; No, 30%. 10 votes, ends in 23 hours. You voted for Yes."
 	static func poll(_ poll: Poll, in environment: TextEnvironment) -> String {
+		var text = (poll.multiple ? "Poll, choose any: " : "Poll: ") + pollOptions(poll).joined(separator: "; ") + "."
+		text += " " + pollState(poll, in: environment) + "."
+		let chosen = pollOwnVotes(poll)
+		if !chosen.isEmpty {
+			text += " You voted for " + chosen.formatted(.list(type: .and).locale(Locale(identifier: "en"))) + "."
+		}
+		return text
+	}
+
+	/// Each option with its share of the votes, like "Yes, 70%", or just its
+	/// title while results are hidden.
+	static func pollOptions(_ poll: Poll) -> [String] {
 		let total = poll.multiple ? (poll.votersCount ?? poll.votesCount) : poll.votesCount
-		let options = poll.options.map { option -> String in
+		return poll.options.map { option in
 			guard let votes = option.votesCount, total > 0 else { return option.title }
 			let percent = Int((Double(votes) / Double(total) * 100).rounded())
 			return "\(option.title), \(percent)%"
 		}
-		var text = (poll.multiple ? "Poll, choose any: " : "Poll: ") + options.joined(separator: "; ") + "."
+	}
+
+	/// "10 people, ends in 23 hours", "4 votes, closed".
+	static func pollState(_ poll: Poll, in environment: TextEnvironment) -> String {
 		let people = poll.votersCount ?? poll.votesCount
 		let state: String
 		if poll.expired {
@@ -202,14 +217,12 @@ public enum PostVariables {
 		} else {
 			state = "open"
 		}
-		text += " " + SpokenText.count(people, poll.votersCount != nil ? "person" : "vote", poll.votersCount != nil ? "people" : nil) + ", " + state + "."
-		if let own = poll.ownVotes, !own.isEmpty {
-			let chosen = own.compactMap { poll.options.indices.contains($0) ? poll.options[$0].title : nil }
-			if !chosen.isEmpty {
-				text += " You voted for " + chosen.formatted(.list(type: .and).locale(Locale(identifier: "en"))) + "."
-			}
-		}
-		return text
+		return SpokenText.count(people, poll.votersCount != nil ? "person" : "vote", poll.votersCount != nil ? "people" : nil) + ", " + state
+	}
+
+	/// The titles of the options you chose.
+	static func pollOwnVotes(_ poll: Poll) -> [String] {
+		(poll.ownVotes ?? []).compactMap { poll.options.indices.contains($0) ? poll.options[$0].title : nil }
 	}
 
 	/// "Link: Timeline tour, Video Example."
