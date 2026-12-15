@@ -70,6 +70,9 @@ public final class Interactions {
 
 	/// By the id of the post itself (never of a boost of it).
 	private var flags: [String: Flags] = [:]
+	/// Goes up each time the server confirms a change, for feedback such
+	/// as a vibration that follows every confirmed change in one place.
+	public private(set) var confirmedCount = 0
 	@ObservationIgnored private var pending: Set<String> = []
 	@ObservationIgnored private let perform: @Sendable (StatusAction, String) async throws -> Status
 
@@ -140,6 +143,7 @@ public final class Interactions {
 		flags[shown.id] = after
 		do {
 			_ = try await perform(interaction.request(isOn: turnOn), shown.id)
+			confirmedCount += 1
 			return interaction.done(isOn: turnOn)
 		} catch is CancellationError {
 			flags[shown.id] = before

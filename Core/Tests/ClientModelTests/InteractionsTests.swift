@@ -32,6 +32,7 @@ private final class Calls: @unchecked Sendable {
 		}
 		let said = await interactions.toggle(.favourite, on: status)
 		#expect(said == "Favourited.")
+		#expect(interactions.confirmedCount == 1)
 		#expect(calls.all == ["favourite \(status.id)"])
 		#expect(interactions.isOn(.favourite, for: status))
 		#expect(interactions.applied(to: status).favouritesCount == 3)
@@ -48,6 +49,7 @@ private final class Calls: @unchecked Sendable {
 		let said = await interactions.toggle(.boost, on: status)
 		#expect(said == "Couldn't boost this post. \(MastodonError.notFound.message)")
 		#expect(!interactions.isOn(.boost, for: status))
+		#expect(interactions.confirmedCount == 0)
 	}
 
 	@Test func aBoostActsOnThePostItShows() async throws {
