@@ -1,0 +1,10 @@
+{
+ "domain": "tiny.example",
+ "title": "Tiny",
+ "version": "0.18.0 git-abc",
+ "configuration": {
+  "statuses": {
+   "max_characters": 5000
+  }
+ }
+}

@@ -1,0 +1,83 @@
+{
+ "domain": "example.social",
+ "title": "Example Social",
+ "version": "5.0.2",
+ "source_url": "https://github.com/mastodon/mastodon",
+ "description": "A friendly server for testing.",
+ "usage": {
+  "users": {
+   "active_month": 7068
+  }
+ },
+ "thumbnail": {
+  "url": "https://files.example.social/site/thumb.png",
+  "blurhash": "UQKw",
+  "versions": {},
+  "description": ""
+ },
+ "icon": [],
+ "languages": [
+  "en"
+ ],
+ "configuration": {
+  "urls": {
+   "streaming": "wss://example.social"
+  },
+  "vapid": {
+   "public_key": "BKE"
+  },
+  "accounts": {
+   "max_featured_tags": 10,
+   "max_pinned_statuses": 5
+  },
+  "statuses": {
+   "max_characters": 500,
+   "max_media_attachments": 4,
+   "characters_reserved_per_url": 23
+  },
+  "media_attachments": {
+   "description_limit": 10000,
+   "image_matrix_limit": 33177600,
+   "image_size_limit": 16777216,
+   "supported_mime_types": [
+    "image/jpeg",
+    "image/png",
+    "video/mp4"
+   ],
+   "video_size_limit": 103809024
+  },
+  "polls": {
+   "max_options": 4,
+   "max_characters_per_option": 50,
+   "min_expiration": 300,
+   "max_expiration": 2629746
+  },
+  "translation": {
+   "enabled": true
+  },
+  "timelines_access": {},
+  "limited_federation": false,
+  "collections": {}
+ },
+ "registrations": {
+  "enabled": false,
+  "approval_required": false,
+  "reason_required": false,
+  "message": null,
+  "min_age": null,
+  "url": null,
+  "oauth": true
+ },
+ "api_versions": {
+  "mastodon": 12
+ },
+ "rules": [
+  {
+   "id": "1",
+   "text": "Be kind.",
+   "hint": "",
+   "translations": {}
+  }
+ ],
+ "wrapstodon": null
+}

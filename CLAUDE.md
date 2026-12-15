@@ -104,3 +104,5 @@ Apply the `swift-accessibility` skill (~/.claude/skills) and the following:
   relay, ...), check ~/.claude/skills. If nothing covers it, say that it's original
   research and create or update the skill afterwards.
 - Commit messages: short imperative subject, reference the issue (`Fixes #12`).
+- No pull requests: once `swift test` passes and the change is reviewed, push straight
+  to `main` (agreed 2026-12-15). Then check that CI is green.

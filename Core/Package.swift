@@ -18,7 +18,11 @@ let package = Package(
 	targets: [
 		.target(name: "MastodonAPI"),
 		.target(name: "ClientModel", dependencies: ["MastodonAPI"]),
-		.testTarget(name: "MastodonAPITests", dependencies: ["MastodonAPI"]),
+		.testTarget(
+			name: "MastodonAPITests",
+			dependencies: ["MastodonAPI"],
+			resources: [.copy("Fixtures")]
+		),
 		.testTarget(name: "ClientModelTests", dependencies: ["ClientModel"]),
 	]
 )
