@@ -3,22 +3,27 @@ import MastodonAPI
 import SwiftUI
 import UIKit
 
-/// One post: a single VoiceOver element whose label comes from the post
-/// template, with everything else as named actions. Activating it opens the
-/// post. It isn't a button, so VoiceOver doesn't add "button" to every post.
+/// One post in a list, drawn like any timeline: picture, name, handle, time,
+/// text and counts. For VoiceOver it's a single element whose label comes
+/// from the post template, with everything else as named actions. Activating
+/// it opens the post. It isn't a button, so VoiceOver doesn't add "button"
+/// to every post.
 struct StatusRow: View {
 	let status: Status
 	let label: String
+	let summary: PostSummary
 	/// Opens another screen: the post, a profile.
 	let navigate: (Route) -> Void
 
 	@Environment(\.openURL) private var openURL
 	@Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+	@Environment(\.dynamicTypeSize) private var dynamicTypeSize
 	@State private var showingLinks = false
+	@State private var choosingProfile = false
 
 	var body: some View {
-		Text(label)
-			.font(.body)
+		content
+			.padding(.vertical, 6)
 			.frame(maxWidth: .infinity, alignment: .leading)
 			.contentShape(Rectangle())
 			.onTapGesture { navigate(.post(status)) }
@@ -26,8 +31,8 @@ struct StatusRow: View {
 			.accessibilityLabel(label)
 			.accessibilityAction(.default) { navigate(.post(status)) }
 			// Named actions are the only VoiceOver path. They're listed in
-			// reverse order of declaration, so this reads: View profile, View
-			// booster's profile, Open links, Open in browser, Copy link.
+			// reverse order of declaration, so this reads: View profile, Open
+			// links, Open in browser, Copy link.
 			.accessibilityActions {
 				if let url = postURL {
 					Button("Copy link") { copy(url) }
@@ -36,19 +41,13 @@ struct StatusRow: View {
 				if !links.isEmpty {
 					Button("Open links") { showingLinks = true }
 				}
-				if status.reblog != nil {
-					Button("View booster's profile") { navigate(.profile(id: status.account.id, account: status.account)) }
-				}
-				Button("View profile") { openAuthor() }
+				Button(people.count == 1 ? "View profile" : "View profiles") { viewProfile() }
 			}
 			// The same actions for touch, in reading order. Empty while
 			// VoiceOver runs, or every action would be listed twice.
 			.contextMenu {
 				if !voiceOverEnabled {
-					Button("View profile") { openAuthor() }
-					if status.reblog != nil {
-						Button("View booster's profile") { navigate(.profile(id: status.account.id, account: status.account)) }
-					}
+					Button(people.count == 1 ? "View profile" : "View profiles") { viewProfile() }
 					if !links.isEmpty {
 						Button("Open links") { showingLinks = true }
 					}
@@ -65,11 +64,128 @@ struct StatusRow: View {
 					}
 				}
 			}
+			.confirmationDialog("Whose profile?", isPresented: $choosingProfile) {
+				ForEach(people, id: \.self) { person in
+					Button(person.label) { navigate(.profile(person.target)) }
+				}
+			}
 	}
 
-	private func openAuthor() {
-		let author = status.displayed.account
-		navigate(.profile(id: author.id, account: author))
+	// MARK: Drawing
+
+	private var content: some View {
+		VStack(alignment: .leading, spacing: 6) {
+			if let booster = summary.booster {
+				Label(booster, systemImage: "arrow.2.squarepath")
+					.font(.footnote.weight(.medium))
+					.foregroundStyle(.secondary)
+			}
+			if dynamicTypeSize.isAccessibilitySize {
+				// Too large for a picture beside the text: it goes on top.
+				Avatar(url: summary.picture, initial: summary.initial, size: 56)
+				postBody
+			} else {
+				HStack(alignment: .top, spacing: 12) {
+					Avatar(url: summary.picture, initial: summary.initial)
+					postBody
+				}
+			}
+		}
+	}
+
+	private var postBody: some View {
+		VStack(alignment: .leading, spacing: 4) {
+			header
+			if let replyTo = summary.replyTo {
+				Text(replyTo)
+					.font(.footnote)
+					.foregroundStyle(.secondary)
+			}
+			if let warning = summary.contentWarning {
+				Label(warning, systemImage: "exclamationmark.triangle")
+					.font(.body.weight(.semibold))
+			}
+			if !summary.textHidden, !summary.text.isEmpty {
+				Text(summary.text)
+					.font(.body)
+					.fixedSize(horizontal: false, vertical: true)
+			}
+			if summary.attachments != nil || summary.hasPoll {
+				HStack(spacing: 12) {
+					if let attachments = summary.attachments {
+						Label(attachments, systemImage: "photo")
+					}
+					if summary.hasPoll {
+						Label("Poll", systemImage: "chart.bar")
+					}
+				}
+				.font(.footnote)
+				.foregroundStyle(.secondary)
+			}
+			counts
+		}
+	}
+
+	@ViewBuilder
+	private var header: some View {
+		if dynamicTypeSize.isAccessibilitySize {
+			VStack(alignment: .leading, spacing: 2) {
+				Text(summary.name).font(.headline)
+				Text(summary.handle).font(.subheadline).foregroundStyle(.secondary)
+				Text(summary.time).font(.subheadline).foregroundStyle(.secondary)
+			}
+		} else {
+			HStack(alignment: .firstTextBaseline, spacing: 4) {
+				Text(summary.name)
+					.font(.headline)
+					.lineLimit(1)
+				Text(summary.handle)
+					.font(.subheadline)
+					.foregroundStyle(.secondary)
+					.lineLimit(1)
+					.truncationMode(.middle)
+				Spacer(minLength: 8)
+				Text(summary.time)
+					.font(.subheadline)
+					.foregroundStyle(.secondary)
+			}
+		}
+	}
+
+	private var counts: some View {
+		HStack(spacing: 28) {
+			count(summary.replies, systemImage: "bubble.left")
+			count(summary.boosts, systemImage: "arrow.2.squarepath")
+			count(summary.favourites, systemImage: "star")
+		}
+		.font(.footnote)
+		.foregroundStyle(.secondary)
+		.padding(.top, 2)
+	}
+
+	private func count(_ value: Int, systemImage: String) -> some View {
+		HStack(spacing: 4) {
+			Image(systemName: systemImage)
+			if value > 0 {
+				Text(value.formatted())
+			}
+		}
+	}
+
+	// MARK: Actions
+
+	private var people: [PersonChoice] {
+		PersonChoice.people(in: status, settings: .default)
+	}
+
+	/// Straight to the profile when the post involves one person, otherwise
+	/// a choice: the author, the booster, the people it mentions.
+	private func viewProfile() {
+		if people.count == 1, let only = people.first {
+			navigate(.profile(only.target))
+		} else {
+			choosingProfile = true
+		}
 	}
 
 	/// The post's page on its own server.

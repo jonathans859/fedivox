@@ -31,6 +31,32 @@ public struct PostText: Sendable, Hashable {
 
 	public static let empty = PostText(text: "", links: [])
 
+	/// The text split at blank lines, each paragraph with its own links.
+	public var paragraphs: [PostText] {
+		var result: [PostText] = []
+		var start = text.startIndex
+		func add(_ range: Range<String.Index>) {
+			let paragraph = String(text[range])
+			let trimmed = paragraph.trimmingCharacters(in: .whitespacesAndNewlines)
+			guard !trimmed.isEmpty else { return }
+			let own = links.compactMap { link -> Link? in
+				guard link.range.lowerBound >= range.lowerBound, link.range.upperBound <= range.upperBound else { return nil }
+				let lower = paragraph.index(paragraph.startIndex, offsetBy: text.distance(from: range.lowerBound, to: link.range.lowerBound))
+				let upper = paragraph.index(lower, offsetBy: text.distance(from: link.range.lowerBound, to: link.range.upperBound))
+				var moved = link
+				moved.range = lower..<upper
+				return moved
+			}
+			result.append(PostText(text: paragraph, links: own))
+		}
+		while let gap = text.range(of: "\n\n", range: start..<text.endIndex) {
+			add(start..<gap.lowerBound)
+			start = gap.upperBound
+		}
+		add(start..<text.endIndex)
+		return result
+	}
+
 	init(text: String, links: [Link]) {
 		self.text = text
 		self.links = links

@@ -29,10 +29,13 @@ private func status(_ name: String) throws -> Status {
 		#expect(detail.authorAccount.id == "1001")
 		#expect(detail.contentWarning == "Flashing lights")
 		#expect(detail.startsHidden)
-		#expect(detail.paragraphs == ["Our new #accessibility video is out, @bob! :wave:"])
-		#expect(detail.links.map(\.title) == ["#accessibility", "@bob"])
+		#expect(detail.paragraphs.map(\.text) == ["Our new #accessibility video is out, @bob! :wave:"])
+		#expect(detail.paragraphs.first?.links.map(\.title) == ["#accessibility", "@bob"])
 		#expect(detail.media.map(\.label) == ["Video, 1 minute 24 seconds: A screen reader user scrolls through a timeline."])
-		#expect(detail.poll?.options == ["Yes, 70%, your vote", "No, 30%"])
+		#expect(detail.poll?.options.map(\.text) == ["Yes, 70%, your vote", "No, 30%"])
+		#expect(detail.poll?.options.first?.share == 0.7)
+		#expect(detail.poll?.options.first?.isOwnVote == true)
+		#expect(detail.media.first?.plays == true)
 		#expect(detail.poll?.summary == "10 people, ends in 23 hours.")
 		#expect(detail.card?.title == "Timeline tour, Video Example")
 		#expect(detail.url?.absoluteString == "https://example.social/@alice/117789401372585919")
@@ -65,7 +68,7 @@ private func status(_ name: String) throws -> Status {
 		post.content = "<p>First.</p><p>Second<br>line.</p>"
 		post.mentions = []
 		let detail = PostDetail(status: post, in: environment())
-		#expect(detail.paragraphs == ["First.", "Second\nline."])
+		#expect(detail.paragraphs.map(\.text) == ["First.", "Second\nline."])
 	}
 
 	@Test func aBoostSaysWhoBoostedAndShowsTheQuote() throws {
@@ -150,6 +153,26 @@ private final class ContextCalls: @unchecked Sendable {
 		await model.refresh()
 		#expect(model.status.reblog?.value.favouritesCount == 99)
 		#expect(model.status.id == boost.id)
+	}
+
+	@Test func countsComeFromThePostsOwnServer() async throws {
+		let post = try status("status")
+		var local = post
+		local.reblogsCount = 2
+		var original = post
+		original.reblogsCount = 9
+		original.favouritesCount = 30
+		let fromHere = local
+		let fromThere = original
+		let model = PostDetailModel(
+			status: post,
+			loadContext: { _ in StatusContext(ancestors: [], descendants: []) },
+			loadStatus: { _ in fromHere },
+			loadOriginal: { fromThere }
+		)
+		await model.refresh()
+		#expect(model.status.reblogsCount == 9)
+		#expect(model.status.favouritesCount == 30)
 	}
 
 	@Test func aPostOutsideAnyThreadLoadsNothing() async throws {

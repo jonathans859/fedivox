@@ -2,9 +2,10 @@ import ClientModel
 import MastodonAPI
 import SwiftUI
 
-/// One post on its own screen: the text by paragraph, then attachments, poll,
-/// link preview, links, details and the thread. Each section starts with a
-/// heading, so the rotor jumps between them.
+/// One post on its own screen, drawn like any client draws it: picture and
+/// name, the text with its links in place, pictures, poll, link preview, the
+/// time, the counts, then the thread. For VoiceOver each part is its own
+/// element, in reading order, and the thread sections start with headings.
 struct PostDetailView: View {
 	@State private var model: PostDetailModel
 	@State private var revealed: Bool
@@ -23,16 +24,13 @@ struct PostDetailView: View {
 
 	var body: some View {
 		let detail = model.detail(settings: .default)
-		List {
-			postSection(detail)
-			if revealed {
-				attachmentsSection(detail)
-				pollSection(detail)
-				cardSection(detail)
-				linksSection(detail)
+		ScrollView {
+			LazyVStack(alignment: .leading, spacing: 0) {
+				post(detail)
+					.padding()
+				Divider()
+				threadSections
 			}
-			detailsSection(detail)
-			threadSections
 		}
 		.navigationTitle("Post")
 		.navigationBarTitleDisplayMode(.inline)
@@ -49,172 +47,308 @@ struct PostDetailView: View {
 		.routes($route, client: client)
 	}
 
-	// MARK: Sections
+	// MARK: The post
 
-	private func postSection(_ detail: PostDetail) -> some View {
-		Section {
-			// The author's name opens their profile; it's also the heading
-			// the rotor jumps to.
-			Button {
-				route = .profile(id: detail.authorAccount.id, account: detail.authorAccount)
-			} label: {
-				Text(detail.author)
-					.font(.headline)
-					.frame(maxWidth: .infinity, alignment: .leading)
-			}
-			.accessibilityAddTraits(.isHeader)
+	private func post(_ detail: PostDetail) -> some View {
+		VStack(alignment: .leading, spacing: 12) {
 			if let booster = detail.booster, let account = detail.boosterAccount {
-				OpenRow(booster) { route = .profile(id: account.id, account: account) }
+				Button {
+					route = .profile(.local(account))
+				} label: {
+					Label(booster, systemImage: "arrow.2.squarepath")
+						.font(.footnote.weight(.medium))
+				}
+				.buttonStyle(.plain)
+				.foregroundStyle(.secondary)
 			}
+			author(detail)
 			if let replyTo = detail.replyTo {
 				Text(replyTo)
+					.font(.footnote)
+					.foregroundStyle(.secondary)
 			}
 			if let warning = detail.contentWarning {
-				// The value says whether the text is showing, and VoiceOver
-				// speaks its change by itself.
-				OpenRow("Content warning: \(warning)") { revealed.toggle() }
-					.accessibilityValue(revealed ? "Text shown" : "Text hidden")
+				contentWarning(warning)
 			}
 			if revealed {
 				ForEach(Array(detail.paragraphs.enumerated()), id: \.offset) { _, paragraph in
-					Text(paragraph)
-						.textSelection(.enabled)
+					LinkedText(text: paragraph, mentions: detail.mentions) { route = $0 }
+						.font(.body)
 				}
 				if let quote = detail.quote {
-					if let quoted = quote.status {
-						OpenRow(quote.label) { route = .post(quoted) }
-					} else {
-						Text(quote.label)
+					quoteBox(quote)
+				}
+				attachments(detail.media)
+				if let poll = detail.poll {
+					pollBox(poll)
+				}
+				if let card = detail.card {
+					cardBox(card)
+				}
+			}
+			Text(detail.facts.joined(separator: " "))
+				.font(.footnote)
+				.foregroundStyle(.secondary)
+			Divider()
+			countsBar(detail)
+		}
+	}
+
+	/// Picture, name and handle: opens the author's profile. It's also the
+	/// heading the rotor jumps to.
+	private func author(_ detail: PostDetail) -> some View {
+		Button {
+			route = .profile(.local(detail.authorAccount))
+		} label: {
+			HStack(spacing: 12) {
+				Avatar(url: detail.authorAccount.pictureURL, initial: detail.authorInitial, size: 52)
+				VStack(alignment: .leading, spacing: 2) {
+					Text(detail.authorName)
+						.font(.headline)
+					Text(detail.authorHandle)
+						.font(.subheadline)
+						.foregroundStyle(.secondary)
+				}
+				Spacer(minLength: 0)
+			}
+			.contentShape(Rectangle())
+		}
+		.buttonStyle(.plain)
+		.accessibilityElement(children: .ignore)
+		.accessibilityLabel(detail.author)
+		.accessibilityAddTraits([.isHeader, .isButton])
+	}
+
+	/// The warning, and a button that shows or hides what it covers. The
+	/// value says which, and VoiceOver speaks its change by itself.
+	private func contentWarning(_ warning: String) -> some View {
+		Button {
+			revealed.toggle()
+		} label: {
+			VStack(alignment: .leading, spacing: 6) {
+				Label(warning, systemImage: "exclamationmark.triangle")
+					.font(.body.weight(.semibold))
+				Text(revealed ? "Show less" : "Show more")
+					.font(.subheadline.weight(.medium))
+					.foregroundStyle(Color.accentColor)
+			}
+			.frame(maxWidth: .infinity, alignment: .leading)
+			.padding(12)
+			.background(RoundedRectangle(cornerRadius: 10).fill(Color(uiColor: .secondarySystemBackground)))
+		}
+		.buttonStyle(.plain)
+		.accessibilityElement(children: .ignore)
+		.accessibilityLabel("Content warning: \(warning)")
+		.accessibilityValue(revealed ? "Text shown" : "Text hidden")
+		.accessibilityAddTraits(.isButton)
+	}
+
+	@ViewBuilder
+	private func quoteBox(_ quote: PostDetail.QuotedPost) -> some View {
+		let box = Text(quote.label)
+			.font(.callout)
+			.frame(maxWidth: .infinity, alignment: .leading)
+			.padding(12)
+			.overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(uiColor: .separator)))
+		if let quoted = quote.status {
+			Button { route = .post(quoted) } label: { box }
+				.buttonStyle(.plain)
+		} else {
+			box
+		}
+	}
+
+	@ViewBuilder
+	private func attachments(_ media: [PostDetail.Attachment]) -> some View {
+		if !media.isEmpty {
+			LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
+				ForEach(media) { attachment in
+					Button {
+						if let url = attachment.url { openURL(url) }
+					} label: {
+						AttachmentPreview(attachment: attachment)
 					}
+					.buttonStyle(.plain)
+					.disabled(attachment.url == nil)
+					.accessibilityLabel(attachment.label)
 				}
 			}
 		}
 	}
 
-	@ViewBuilder
-	private func attachmentsSection(_ detail: PostDetail) -> some View {
-		if !detail.media.isEmpty {
-			Section {
-				SectionHeading(detail.media.count == 1 ? "Attachment" : "\(detail.media.count) attachments")
-				ForEach(detail.media) { attachment in
-					if let url = attachment.url {
-						OpenRow(attachment.label) { openURL(url) }
-					} else {
-						Text(attachment.label)
-					}
-				}
-			}
-		}
-	}
-
-	@ViewBuilder
-	private func pollSection(_ detail: PostDetail) -> some View {
-		if let poll = detail.poll {
-			Section {
-				SectionHeading("Poll")
-				ForEach(Array(poll.options.enumerated()), id: \.offset) { _, option in
-					Text(option)
-				}
-				Text(poll.summary)
-			}
-		}
-	}
-
-	@ViewBuilder
-	private func cardSection(_ detail: PostDetail) -> some View {
-		if let card = detail.card {
-			Section {
-				SectionHeading("Link preview")
-				Button {
-					if let url = card.url { openURL(url) }
-				} label: {
-					VStack(alignment: .leading, spacing: 4) {
-						Text(card.title).font(.headline)
-						if !card.description.isEmpty {
-							Text(card.description)
+	private func pollBox(_ poll: PostDetail.PollResults) -> some View {
+		VStack(alignment: .leading, spacing: 10) {
+			ForEach(Array(poll.options.enumerated()), id: \.offset) { _, option in
+				VStack(alignment: .leading, spacing: 4) {
+					HStack {
+						Text(option.title)
+							.fontWeight(option.isOwnVote ? .semibold : .regular)
+						if option.isOwnVote {
+							Image(systemName: "checkmark.circle.fill")
+								.foregroundStyle(Color.accentColor)
+						}
+						Spacer()
+						if let share = option.share {
+							Text(share.formatted(.percent.precision(.fractionLength(0))))
+								.foregroundStyle(.secondary)
 						}
 					}
-					.frame(maxWidth: .infinity, alignment: .leading)
+					if let share = option.share {
+						ProgressView(value: share)
+					}
 				}
-				.disabled(card.url == nil)
-				.accessibilityElement(children: .combine)
-				.accessibilityAddTraits(.isLink)
+				.accessibilityElement(children: .ignore)
+				.accessibilityLabel(option.text)
 			}
+			Text(poll.summary)
+				.font(.footnote)
+				.foregroundStyle(.secondary)
 		}
+		.padding(12)
+		.background(RoundedRectangle(cornerRadius: 10).fill(Color(uiColor: .secondarySystemBackground)))
+	}
+
+	private func cardBox(_ card: PostDetail.Card) -> some View {
+		Button {
+			if let url = card.url { openURL(url) }
+		} label: {
+			VStack(alignment: .leading, spacing: 4) {
+				Text(card.title).font(.headline)
+				if !card.description.isEmpty {
+					Text(card.description)
+						.font(.subheadline)
+						.foregroundStyle(.secondary)
+						.lineLimit(3)
+				}
+				if let host = card.url?.host() {
+					Text(host)
+						.font(.footnote)
+						.foregroundStyle(.secondary)
+				}
+			}
+			.frame(maxWidth: .infinity, alignment: .leading)
+			.padding(12)
+			.overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(uiColor: .separator)))
+		}
+		.buttonStyle(.plain)
+		.disabled(card.url == nil)
+		.accessibilityElement(children: .combine)
+		.accessibilityAddTraits(.isLink)
+	}
+
+	/// Replies, boosts and favourites side by side. Boosts and favourites
+	/// open the list of who did it.
+	private func countsBar(_ detail: PostDetail) -> some View {
+		HStack(spacing: 0) {
+			countItem(detail.replies, count: model.status.displayed.repliesCount, systemImage: "bubble.left", route: nil)
+			countItem(detail.boosts.text, count: detail.boosts.count, systemImage: "arrow.2.squarepath", route: .boostedBy(model.status))
+			countItem(detail.favourites.text, count: detail.favourites.count, systemImage: "star", route: .favouritedBy(model.status))
+		}
+		.font(.subheadline)
 	}
 
 	@ViewBuilder
-	private func linksSection(_ detail: PostDetail) -> some View {
-		if !detail.links.isEmpty {
-			Section {
-				SectionHeading(detail.links.count == 1 ? "Link" : "\(detail.links.count) links")
-				LinkRows(links: detail.links, mentions: detail.mentions) { route = $0 }
-			}
+	private func countItem(_ text: String, count: Int, systemImage: String, route target: Route?) -> some View {
+		let label = VStack(spacing: 4) {
+			Image(systemName: systemImage)
+			Text(count.formatted())
+				.fontWeight(.medium)
 		}
-	}
-
-	/// When, who can see it, and the counts. Boosts and favourites open the
-	/// list of who did it.
-	private func detailsSection(_ detail: PostDetail) -> some View {
-		Section {
-			SectionHeading("Details")
-			ForEach(detail.facts, id: \.self) { fact in
-				Text(fact)
-			}
-			Text(detail.replies)
-			reactionRow(detail.boosts, route: .boostedBy(statusID: model.status.displayed.id))
-			reactionRow(detail.favourites, route: .favouritedBy(statusID: model.status.displayed.id))
-			if let quotes = detail.quotes {
-				Text(quotes)
-			}
-		}
-	}
-
-	@ViewBuilder
-	private func reactionRow(_ reaction: PostDetail.Reaction, route target: Route) -> some View {
-		if reaction.count > 0 {
-			OpenRow(reaction.text) { route = target }
+		.frame(maxWidth: .infinity, minHeight: 44)
+		.contentShape(Rectangle())
+		if let target, count > 0 {
+			Button { route = target } label: { label }
+				.buttonStyle(.plain)
+				.accessibilityElement(children: .ignore)
+				.accessibilityLabel(text)
+				.accessibilityAddTraits(.isButton)
 		} else {
-			Text(reaction.text)
+			label
+				.foregroundStyle(.secondary)
+				.accessibilityElement(children: .ignore)
+				.accessibilityLabel(text)
 		}
 	}
+
+	// MARK: The thread
 
 	@ViewBuilder
 	private var threadSections: some View {
 		if !model.ancestors.isEmpty {
-			Section {
-				SectionHeading("Earlier in the thread")
-				threadRows(model.ancestors)
-			}
+			threadHeading("Earlier in the thread")
+			threadRows(model.ancestors)
 		}
 		switch model.threadPhase {
 		case .loading:
-			Section {
-				ProgressView("Loading the thread…")
-					.frame(maxWidth: .infinity)
-			}
+			ProgressView("Loading the thread…")
+				.frame(maxWidth: .infinity)
+				.padding()
 		case .failed(let message):
-			Section {
+			VStack(alignment: .leading, spacing: 8) {
 				Text(message)
 				Button("Try loading the thread again") {
 					Task { await model.loadThread() }
 				}
 			}
+			.padding()
 		case .loaded:
 			if !model.descendants.isEmpty {
-				Section {
-					SectionHeading(model.repliesHeading)
-					threadRows(model.descendants)
-				}
+				threadHeading(model.repliesHeading)
+				threadRows(model.descendants)
 			}
 		}
 	}
 
+	private func threadHeading(_ text: String) -> some View {
+		SectionHeading(text)
+			.padding(.horizontal)
+			.padding(.top, 16)
+			.padding(.bottom, 4)
+	}
+
 	private func threadRows(_ statuses: [Status]) -> some View {
 		ForEach(statuses, id: \.id) { status in
-			StatusRow(status: status, label: model.label(for: status, templates: .default, settings: .default)) {
+			StatusRow(
+				status: status,
+				label: model.label(for: status, templates: .default, settings: .default),
+				summary: model.summary(for: status, settings: .default)
+			) {
 				route = $0
 			}
+			.padding(.horizontal)
+			Divider()
 		}
+	}
+}
+
+/// An attachment's picture, with a play symbol for what plays. A missing
+/// picture shows the kind of attachment instead.
+private struct AttachmentPreview: View {
+	let attachment: PostDetail.Attachment
+
+	var body: some View {
+		ZStack {
+			RoundedRectangle(cornerRadius: 10)
+				.fill(Color(uiColor: .secondarySystemBackground))
+			if let preview = attachment.preview {
+				AsyncImage(url: preview) { phase in
+					if let image = phase.image {
+						image.resizable().scaledToFill()
+					}
+				}
+			} else {
+				Image(systemName: attachment.plays ? "play.rectangle" : "photo")
+					.font(.title)
+					.foregroundStyle(.secondary)
+			}
+			if attachment.plays {
+				Image(systemName: "play.circle.fill")
+					.font(.largeTitle)
+					.foregroundStyle(.white, .black.opacity(0.5))
+			}
+		}
+		.frame(height: 160)
+		.frame(maxWidth: .infinity)
+		.clipShape(RoundedRectangle(cornerRadius: 10))
 	}
 }

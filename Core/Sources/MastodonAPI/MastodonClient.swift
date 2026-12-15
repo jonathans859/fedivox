@@ -67,6 +67,34 @@ public struct MastodonClient: Sendable {
 		try await get("/api/v1/accounts/\(Self.pathComponent(id))")
 	}
 
+	/// A client for another server, without the login: the token never goes
+	/// anywhere but its own server. Same transport and identification.
+	public func anonymous(at server: URL) -> MastodonClient {
+		MastodonClient(instance: server, accessToken: nil, userAgent: userAgent, transport: transport)
+	}
+
+	/// An account this server knows, by `alice` or `alice@other.example`.
+	public func lookupAccount(acct: String) async throws -> Account {
+		try await get("/api/v1/accounts/lookup", query: [URLQueryItem(name: "acct", value: acct)])
+	}
+
+	/// Searches for accounts. With `resolve`, the server fetches an account
+	/// from another server it doesn't know yet (needs a login).
+	public func searchAccounts(_ query: String, resolve: Bool, limit: Int = 5) async throws -> [Account] {
+		let results: SearchResults = try await get("/api/v2/search", query: [
+			URLQueryItem(name: "q", value: query),
+			URLQueryItem(name: "type", value: "accounts"),
+			URLQueryItem(name: "resolve", value: resolve ? "true" : "false"),
+			URLQueryItem(name: "limit", value: String(limit)),
+		])
+		return results.accounts
+	}
+
+	/// The hashtags someone features on their profile.
+	public func featuredTags(accountID: String) async throws -> [FeaturedTag] {
+		try await get("/api/v1/accounts/\(Self.pathComponent(accountID))/featured_tags")
+	}
+
 	/// A page of someone's posts and boosts, newest first, paged like the home
 	/// timeline. Without replies unless asked, as on their profile page.
 	public func accountStatuses(id: String, limit: Int? = nil, maxID: String? = nil, minID: String? = nil, excludeReplies: Bool = true) async throws -> Page<Status> {

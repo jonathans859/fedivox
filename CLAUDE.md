@@ -7,7 +7,9 @@ the screen reader reads, sound cues, keyboard-first use. It doesn't credit or me
 other apps, so two rules follow:
 - **Write everything ourselves.** Other clients (Fedra for Windows among them, see
   PLAN.md) are only a reference for behaviour. Never copy their code, default
-  templates, sounds or wording: copied MIT code would require their copyright notice.
+  templates or sounds: copied MIT code would require their copyright notice. Their
+  phrasing may inspire ours where it reads better (decided 2026-12-15, e.g. "This
+  account requires follow approval."), but whole texts are still written by us.
 - **Never use the name "Fedra"** anywhere in the app, its metadata, bundle ID, module
   or type names, or marketing. Its author asked for this (2026-11-25).
 

@@ -84,6 +84,11 @@ public final class TimelineModel {
 		templates.label(for: status, in: TextEnvironment(settings: settings, now: now))
 	}
 
+	/// What the post's row shows on screen.
+	public func summary(for status: Status, settings: TextSettings) -> PostSummary {
+		PostSummary(status: status, in: TextEnvironment(settings: settings, now: now))
+	}
+
 	// MARK: Loading
 
 	/// The first load: the saved reading position as the first row with the

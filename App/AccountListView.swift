@@ -51,9 +51,18 @@ struct AccountListView: View {
 	private var list: some View {
 		List {
 			ForEach(model.accounts) { account in
-				OpenRow(AccountListModel.label(for: account, settings: .default)) {
-					route = .profile(id: account.id, account: account)
+				Button {
+					route = .profile(model.target(for: account))
+				} label: {
+					PersonRow(
+						account: account,
+						name: AccountListModel.name(for: account, settings: .default),
+						handle: model.target(for: account).acct
+					)
 				}
+				.accessibilityElement(children: .ignore)
+				.accessibilityLabel(model.label(for: account, settings: .default))
+				.accessibilityAddTraits(.isButton)
 				.onAppear {
 					if account.id == model.accounts.last?.id {
 						Task { await model.loadMore() }
@@ -74,5 +83,28 @@ struct AccountListView: View {
 				}
 			}
 		}
+	}
+}
+
+/// A person in a list: picture, name and handle.
+private struct PersonRow: View {
+	let account: Account
+	let name: String
+	let handle: String
+
+	var body: some View {
+		HStack(spacing: 12) {
+			Avatar(url: account.pictureURL, initial: name.first.map { String($0).uppercased() } ?? "?")
+			VStack(alignment: .leading, spacing: 2) {
+				Text(name)
+					.font(.headline)
+					.foregroundStyle(.primary)
+				Text("@" + handle)
+					.font(.subheadline)
+					.foregroundStyle(.secondary)
+			}
+			Spacer(minLength: 0)
+		}
+		.contentShape(Rectangle())
 	}
 }

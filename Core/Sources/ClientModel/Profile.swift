@@ -2,24 +2,38 @@ import Foundation
 import MastodonAPI
 import Observation
 
-/// Everything a profile shows, as text ready to read.
+/// Everything a profile shows, as text ready to show and read.
 public struct ProfileDetail: Sendable, Hashable {
 	public var name: String
 	/// The full handle, like alice@example.social, even on your own server.
 	public var handle: String
-	/// "Bot.", "Approves followers by hand.", "Moved to bob@example.social."
+	/// "This account is a bot.", "This account requires follow approval."
 	public var notes: [String]
-	/// The bio, one entry per paragraph.
-	public var bio: [String]
-	/// "Website: example.com, verified."
-	public var fields: [String]
-	/// Links, mentions and hashtags in the bio and fields.
-	public var links: [PostText.Link]
-	/// "120 posts, 30 following, 40 followers."
-	public var counts: String
-	/// "Joined Dec 15, 2026. Last posted Dec 14."
-	public var dates: String
+	/// The bio, one entry per paragraph, each with its links.
+	public var bio: [PostText]
+	public var fields: [Field]
+	public var posts: Int
+	public var following: Int
+	public var followers: Int
+	/// "Joined Dec 15, 2026."
+	public var joined: String
+	/// "Last post Dec 14.", when known.
+	public var lastPost: String?
 	public var url: URL?
+	public var picture: URL?
+	public var header: URL?
+	public var initial: String
+
+	public struct Field: Sendable, Hashable {
+		public var name: String
+		public var value: String
+		/// Set when the value is a link, which opens it.
+		public var url: URL?
+		/// The server confirmed the linked page links back to this profile.
+		public var verified: Bool
+		/// "Website: example.com, verified."
+		public var spoken: String
+	}
 
 	/// `server` completes handles of accounts on your own server.
 	public init(account: Account, server: String?, in environment: TextEnvironment) {
@@ -35,49 +49,45 @@ public struct ProfileDetail: Sendable, Hashable {
 
 		notes = []
 		if let moved = account.moved?.value {
-			notes.append("Moved to \(moved.acct).")
-		}
-		if account.bot {
-			notes.append("Bot.")
+			notes.append("This account has moved to @\(moved.acct).")
 		}
 		if account.group == true {
-			notes.append("Group.")
+			notes.append("This account is a group.")
+		}
+		if account.bot {
+			notes.append("This account is a bot.")
 		}
 		if account.locked {
-			notes.append("Approves followers by hand.")
+			notes.append("This account requires follow approval.")
 		}
 
-		let note = PostText(html: account.note)
-		bio = note.text
-			.components(separatedBy: "\n\n")
-			.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-			.filter { !$0.isEmpty }
-		var links = note.links.filter { $0.url != nil }
-
+		bio = PostText(html: account.note).paragraphs
 		fields = account.fields.map { field in
 			let value = PostText(html: field.value)
-			links += value.links.filter { $0.url != nil }
-			let verified = field.verifiedAt == nil ? "" : ", verified"
-			return SpokenText.sentence("\(field.name): \(value.text)\(verified)")
+			let text = value.text.trimmingCharacters(in: .whitespacesAndNewlines)
+			let verified = field.verifiedAt != nil
+			return Field(
+				name: field.name,
+				value: text,
+				url: value.links.first(where: { $0.kind == .web })?.url,
+				verified: verified,
+				spoken: SpokenText.sentence("\(field.name): \(text)\(verified ? ", verified" : "")")
+			)
 		}
-		self.links = links
 
-		counts = [
-			SpokenText.count(account.statusesCount, "post"),
-			SpokenText.count(account.followingCount, "following", "following"),
-			SpokenText.count(account.followersCount, "follower"),
-		].joined(separator: ", ") + "."
-
-		var dates = "Joined \(SpokenText.day(account.createdAt, in: environment))."
-		if let last = account.lastStatusAt {
-			dates += " Last posted \(SpokenText.day(last, in: environment))."
-		}
-		self.dates = dates
+		posts = account.statusesCount
+		following = account.followingCount
+		followers = account.followersCount
+		joined = "Joined \(SpokenText.day(account.createdAt, in: environment))."
+		lastPost = account.lastStatusAt.map { "Last post \(SpokenText.day($0, in: environment))." }
 		url = account.url
+		picture = account.pictureURL
+		header = account.headerURL
+		initial = name.first.map { String($0).uppercased() } ?? "?"
 	}
 }
 
-/// A profile: the account, fetched fresh, and its posts.
+/// A profile: the account, fetched fresh, its featured hashtags and posts.
 @MainActor
 @Observable
 public final class ProfileModel {
@@ -88,42 +98,97 @@ public final class ProfileModel {
 		case failed(String)
 	}
 
-	public let accountID: String
-	/// What's known so far: passed in when opened from a post, then replaced
-	/// by the server's current copy.
+	public let target: ProfileTarget
+	/// What's known so far: the copy passed in, then your server's.
 	public private(set) var account: Account?
 	public private(set) var phase: Phase
-	/// Their posts and boosts, without replies.
-	public let posts: TimelineModel
+	public private(set) var featuredTags: [FeaturedTag] = []
+	/// Their posts and boosts, without replies, once the account's id on
+	/// your server is known.
+	public private(set) var posts: TimelineModel?
+	/// Why their posts can't be shown, as a sentence.
+	public private(set) var postsProblem: String?
 
-	private let loadAccount: @Sendable (String) async throws -> Account
+	private let services: Services
 
-	public init(accountID: String, account: Account?, posts: TimelineSource, loadAccount: @escaping @Sendable (String) async throws -> Account) {
-		self.accountID = accountID
-		self.account = account
-		self.loadAccount = loadAccount
-		self.posts = TimelineModel(source: posts)
-		phase = account == nil ? .loading : .loaded
+	/// How the model reaches the server, so tests can stand in for it.
+	public struct Services: Sendable {
+		public var account: @Sendable (String) async throws -> Account
+		/// Finds an account by its full handle and returns your server's copy.
+		public var resolve: @Sendable (String) async throws -> Account
+		public var featuredTags: @Sendable (String) async throws -> [FeaturedTag]
+		public var posts: @Sendable (String) -> TimelineSource
+
+		public init(
+			account: @escaping @Sendable (String) async throws -> Account,
+			resolve: @escaping @Sendable (String) async throws -> Account,
+			featuredTags: @escaping @Sendable (String) async throws -> [FeaturedTag],
+			posts: @escaping @Sendable (String) -> TimelineSource
+		) {
+			self.account = account
+			self.resolve = resolve
+			self.featuredTags = featuredTags
+			self.posts = posts
+		}
+
+		public static func live(_ client: MastodonClient) -> Services {
+			Services(
+				account: { try await client.account(id: $0) },
+				resolve: { acct in
+					if let known = try? await client.lookupAccount(acct: acct) {
+						return known
+					}
+					let found = try await client.searchAccounts(acct, resolve: true)
+					guard let match = found.first(where: { $0.acct.caseInsensitiveCompare(acct) == .orderedSame }) ?? found.first else {
+						throw MastodonError.notFound
+					}
+					return match
+				},
+				featuredTags: { try await client.featuredTags(accountID: $0) },
+				posts: { .account(client, id: $0) }
+			)
+		}
 	}
 
-	public convenience init(accountID: String, account: Account?, client: MastodonClient) {
-		self.init(accountID: accountID, account: account, posts: .account(client, id: accountID), loadAccount: { try await client.account(id: $0) })
+	public init(target: ProfileTarget, services: Services) {
+		self.target = target
+		self.services = services
+		account = target.account
+		phase = target.account == nil ? .loading : .loaded
 	}
 
-	/// Fetches the account and the first page of posts.
+	public convenience init(target: ProfileTarget, client: MastodonClient) {
+		self.init(target: target, services: .live(client))
+	}
+
+	/// Fetches the account from your server, then its featured hashtags and
+	/// first posts.
 	public func load() async {
-		async let firstPosts: Void = self.posts.loadIfNeeded()
+		postsProblem = nil
+		let fresh: Account
 		do {
-			account = try await loadAccount(accountID)
-			phase = .loaded
+			if let id = target.id {
+				fresh = try await services.account(id)
+			} else {
+				fresh = try await services.resolve(target.acct)
+			}
 		} catch {
-			// With a copy from the post, the profile still shows; only a
-			// profile with nothing to show fails.
+			// With a copy, the profile still shows; only a profile with
+			// nothing to show fails.
 			if account == nil {
 				phase = .failed(TimelineModel.message(for: error, loading: "the profile"))
+			} else {
+				postsProblem = TimelineModel.message(for: error, loading: "their posts")
 			}
+			return
 		}
-		await firstPosts
+		account = fresh
+		phase = .loaded
+		let timeline = posts ?? TimelineModel(source: services.posts(fresh.id))
+		posts = timeline
+		async let tags = try? services.featuredTags(fresh.id)
+		await timeline.loadIfNeeded()
+		featuredTags = await tags ?? []
 	}
 }
 
@@ -139,20 +204,71 @@ public final class AccountListModel {
 	public var hasMore: Bool { next != nil }
 
 	private var next: PageCursor<Account>?
-	private let first: @Sendable () async throws -> Page<Account>
+	private let first: @Sendable () async throws -> FirstPage
 	private let page: @Sendable (PageCursor<Account>) async throws -> Page<Account>
 
-	public init(first: @escaping @Sendable () async throws -> Page<Account>, page: @escaping @Sendable (PageCursor<Account>) async throws -> Page<Account>) {
+	/// Which other server the list came from, if not yours: its accounts'
+	/// ids only mean something there.
+	private var listServer: String?
+
+	/// The first page, and which other server sent it (nil for yours).
+	public struct FirstPage: Sendable {
+		public var page: Page<Account>
+		public var server: String?
+
+		public init(page: Page<Account>, server: String?) {
+			self.page = page
+			self.server = server
+		}
+	}
+
+	public init(
+		first: @escaping @Sendable () async throws -> FirstPage,
+		page: @escaping @Sendable (PageCursor<Account>) async throws -> Page<Account>
+	) {
 		self.first = first
 		self.page = page
 	}
 
-	public static func boosted(statusID: String, client: MastodonClient) -> AccountListModel {
-		AccountListModel(first: { try await client.rebloggedBy(statusID: statusID, limit: 80) }, page: { try await client.page($0) })
+	/// How to open someone's profile from this list.
+	public func target(for account: Account) -> ProfileTarget {
+		if let listServer {
+			return .remote(account, server: listServer)
+		}
+		return .local(account)
 	}
 
-	public static func favourited(statusID: String, client: MastodonClient) -> AccountListModel {
-		AccountListModel(first: { try await client.favouritedBy(statusID: statusID, limit: 80) }, page: { try await client.page($0) })
+	public enum Reaction: Sendable {
+		case boosts, favourites
+	}
+
+	/// Who boosted or favourited a post. A post from another server is read
+	/// from that server, which knows everyone; yours only knows those it
+	/// saw. When that server refuses, yours answers.
+	public static func reaction(_ reaction: Reaction, to status: Status, client: MastodonClient) -> AccountListModel {
+		let local = status.displayed.id
+		@Sendable func list(_ client: MastodonClient, _ id: String) async throws -> Page<Account> {
+			switch reaction {
+			case .boosts: try await client.rebloggedBy(statusID: id, limit: 80)
+			case .favourites: try await client.favouritedBy(statusID: id, limit: 80)
+			}
+		}
+		let origin = OriginPost(uri: status.displayed.uri, localServer: client.instance)
+		let remote = origin.map { client.anonymous(at: $0.server) }
+		return AccountListModel(
+			first: {
+				if let origin, let remote, let page = try? await list(remote, origin.id) {
+					return FirstPage(page: page, server: origin.server.host)
+				}
+				return FirstPage(page: try await list(client, local), server: nil)
+			},
+			page: { cursor in
+				if let remote, cursor.url.host == remote.instance.host {
+					return try await remote.page(cursor)
+				}
+				return try await client.page(cursor)
+			}
+		)
 	}
 
 	public func loadIfNeeded() async {
@@ -163,8 +279,9 @@ public final class AccountListModel {
 		phase = .loading
 		do {
 			let result = try await first()
-			accounts = result.items
-			next = result.next
+			accounts = result.page.items
+			next = result.page.next
+			listServer = result.server
 			phase = .loaded
 		} catch {
 			phase = .failed(TimelineModel.message(for: error, loading: "the list"))
@@ -187,8 +304,14 @@ public final class AccountListModel {
 	}
 
 	/// "Alice Example, alice@example.social".
-	public static func label(for account: Account, settings: TextSettings) -> String {
-		let name = SpokenText.name(account.displayName, username: account.username, emoji: settings.emojiInNames)
-		return name == account.acct ? name : "\(name), \(account.acct)"
+	public func label(for account: Account, settings: TextSettings) -> String {
+		let name = Self.name(for: account, settings: settings)
+		let handle = target(for: account).acct
+		return name == handle ? name : "\(name), \(handle)"
+	}
+
+	/// The name as the settings say to show it.
+	public static func name(for account: Account, settings: TextSettings) -> String {
+		SpokenText.name(account.displayName, username: account.username, emoji: settings.emojiInNames)
 	}
 }

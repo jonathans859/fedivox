@@ -27,13 +27,19 @@ private func account() throws -> Account {
 		let detail = ProfileDetail(account: try account(), server: "home.example", in: environment())
 		#expect(detail.name == "Alice")
 		#expect(detail.handle == "user1@home.example")
-		#expect(detail.notes == ["Approves followers by hand."])
-		#expect(detail.bio == ["Hello, I like #swift.", "Second paragraph."])
-		#expect(detail.fields == ["Website: alice.example, verified.", "Pronouns: she/her."])
-		#expect(detail.links.map(\.title) == ["#swift", "alice.example"])
-		#expect(detail.counts == "\(10397.formatted()) posts, 345 following, 231 followers.")
-		#expect(detail.dates.hasPrefix("Joined Jan 15, 2025."))
-		#expect(detail.dates.hasSuffix("Last posted Dec 15."))
+		#expect(detail.notes == ["This account requires follow approval."])
+		#expect(detail.bio.map(\.text) == ["Hello, I like #swift.", "Second paragraph."])
+		#expect(detail.bio.first?.links.map(\.title) == ["#swift"])
+		#expect(detail.fields.map(\.spoken) == ["Website: alice.example, verified.", "Pronouns: she/her."])
+		#expect(detail.fields.first?.url?.absoluteString == "https://alice.example")
+		#expect(detail.fields.first?.verified == true)
+		#expect(detail.fields.last?.url == nil)
+		#expect(detail.posts == 10397)
+		#expect(detail.following == 345)
+		#expect(detail.followers == 231)
+		#expect(detail.joined == "Joined Jan 15, 2025.")
+		#expect(detail.lastPost == "Last post Dec 15.")
+		#expect(detail.initial == "A")
 	}
 
 	@Test func aRemoteHandleStaysAsItIs() throws {
@@ -43,14 +49,22 @@ private func account() throws -> Account {
 		remote.locked = false
 		let detail = ProfileDetail(account: remote, server: "home.example", in: environment())
 		#expect(detail.handle == "alice@other.example")
-		#expect(detail.notes == ["Bot."])
+		#expect(detail.notes == ["This account is a bot."])
 	}
 }
 
 @MainActor
 @Suite struct ProfileModelTests {
-	private func posts() -> TimelineSource {
-		TimelineSource(load: { _ in Page(items: []) }, status: { _ in throw MastodonError.notFound })
+	private func services(
+		account: @escaping @Sendable (String) async throws -> Account,
+		resolve: @escaping @Sendable (String) async throws -> Account = { _ in throw MastodonError.notFound }
+	) -> ProfileModel.Services {
+		ProfileModel.Services(
+			account: account,
+			resolve: resolve,
+			featuredTags: { _ in [] },
+			posts: { _ in TimelineSource(load: { _ in Page(items: []) }, status: { _ in throw MastodonError.notFound }) }
+		)
 	}
 
 	@Test func showsTheKnownCopyThenTheFreshOne() async throws {
@@ -58,15 +72,16 @@ private func account() throws -> Account {
 		var fresh = known
 		fresh.followersCount = 500
 		let updated = fresh
-		let model = ProfileModel(accountID: known.id, account: known, posts: posts(), loadAccount: { _ in updated })
+		let model = ProfileModel(target: .local(known), services: services(account: { _ in updated }))
 		#expect(model.phase == .loaded)
 		await model.load()
 		#expect(model.account?.followersCount == 500)
-		#expect(model.posts.phase == .loaded)
+		#expect(model.posts?.phase == .loaded)
 	}
 
 	@Test func withoutACopyAFailureIsShown() async throws {
-		let model = ProfileModel(accountID: "1", account: nil, posts: posts(), loadAccount: { _ in throw MastodonError.offline })
+		let target = ProfileTarget(id: "1", acct: "alice", account: nil)
+		let model = ProfileModel(target: target, services: services(account: { _ in throw MastodonError.offline }))
 		#expect(model.phase == .loading)
 		await model.load()
 		guard case .failed = model.phase else {
@@ -77,10 +92,32 @@ private func account() throws -> Account {
 
 	@Test func withACopyAFailureKeepsIt() async throws {
 		let known = try account()
-		let model = ProfileModel(accountID: known.id, account: known, posts: posts(), loadAccount: { _ in throw MastodonError.offline })
+		let model = ProfileModel(target: .local(known), services: services(account: { _ in throw MastodonError.offline }))
 		await model.load()
 		#expect(model.phase == .loaded)
 		#expect(model.account == known)
+		#expect(model.posts == nil)
+		#expect(model.postsProblem != nil)
+	}
+
+	@Test func anotherServersAccountIsFoundByHandle() async throws {
+		var remote = try account()
+		remote.id = "999"
+		var local = remote
+		local.id = "42"
+		let found = local
+		let target = ProfileTarget.remote(remote, server: "other.example")
+		#expect(target.acct == "user1@other.example")
+		#expect(target.id == nil)
+		let model = ProfileModel(target: target, services: services(
+			account: { _ in throw MastodonError.notFound },
+			resolve: { acct in
+				#expect(acct == "user1@other.example")
+				return found
+			}
+		))
+		await model.load()
+		#expect(model.account?.id == "42")
 	}
 }
 
@@ -93,7 +130,7 @@ private func account() throws -> Account {
 		let second = bob
 		let next = PageCursor<Account>(url: URL(string: "https://home.example/api/v1/statuses/1/reblogged_by?max_id=5")!)
 		let model = AccountListModel(
-			first: { Page(items: [alice], next: next) },
+			first: { AccountListModel.FirstPage(page: Page(items: [alice], next: next), server: nil) },
 			page: { _ in Page(items: [alice, second]) }
 		)
 		await model.loadIfNeeded()
@@ -104,7 +141,21 @@ private func account() throws -> Account {
 		#expect(!model.hasMore)
 	}
 
+	@Test func anotherServersListOpensProfilesByHandle() async throws {
+		let alice = try account()
+		let model = AccountListModel(
+			first: { AccountListModel.FirstPage(page: Page(items: [alice]), server: "other.example") },
+			page: { _ in Page(items: []) }
+		)
+		await model.loadIfNeeded()
+		let target = model.target(for: alice)
+		#expect(target.id == nil)
+		#expect(target.acct == "user1@other.example")
+		#expect(model.label(for: alice, settings: .default) == "Alice, user1@other.example")
+	}
+
 	@Test func labelsANameWithItsHandle() throws {
-		#expect(AccountListModel.label(for: try account(), settings: .default) == "Alice, user1")
+		let model = AccountListModel(first: { AccountListModel.FirstPage(page: Page(items: []), server: nil) }, page: { _ in Page(items: []) })
+		#expect(model.label(for: try account(), settings: .default) == "Alice, user1")
 	}
 }

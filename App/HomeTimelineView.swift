@@ -99,7 +99,11 @@ struct HomeTimelineView: View {
 		ScrollViewReader { proxy in
 			List {
 				ForEach(timeline.statuses, id: \.id) { status in
-					StatusRow(status: status, label: timeline.label(for: status, templates: .default, settings: .default)) {
+					StatusRow(
+						status: status,
+						label: timeline.label(for: status, templates: .default, settings: .default),
+						summary: timeline.summary(for: status, settings: .default)
+					) {
 						route = $0
 					}
 						.id(status.id)

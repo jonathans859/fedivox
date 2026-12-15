@@ -9,6 +9,11 @@ public struct PostDetail: Sendable, Hashable {
 	public var author: String
 	/// Opens with the author's name.
 	public var authorAccount: Account
+	/// The name alone, for showing beside the picture.
+	public var authorName: String
+	/// "@alice@example.social".
+	public var authorHandle: String
+	public var authorInitial: String
 	/// "Boosted by Bob.", for a boost.
 	public var booster: String?
 	public var boosterAccount: Account?
@@ -21,14 +26,12 @@ public struct PostDetail: Sendable, Hashable {
 	/// Whether the text starts hidden behind the warning (the reader's
 	/// setting decides).
 	public var startsHidden: Bool
-	/// The text, one entry per paragraph.
-	public var paragraphs: [String]
+	/// The text, one entry per paragraph, each with its links.
+	public var paragraphs: [PostText]
 	public var quote: QuotedPost?
 	public var media: [Attachment]
 	public var poll: PollResults?
 	public var card: Card?
-	/// Links, mentions and hashtags in the text, in reading order.
-	public var links: [PostText.Link]
 	/// When it was posted and edited, and who can see it.
 	public var facts: [String]
 	/// "2 replies", "No replies".
@@ -53,13 +56,25 @@ public struct PostDetail: Sendable, Hashable {
 		/// "Image: A cat on a sofa.", "Video, 1 minute 3 seconds, no description."
 		public var label: String
 		public var url: URL?
+		/// A small picture of it: the image itself, or a video's still.
+		public var preview: URL?
+		/// Whether it plays (video, GIF, audio), for a play symbol.
+		public var plays: Bool
 	}
 
 	public struct PollResults: Sendable, Hashable {
-		/// "Yes, 70%, your vote".
-		public var options: [String]
+		public var options: [Option]
 		/// "Choose any. 10 people, ends in 23 hours."
 		public var summary: String
+	}
+
+	public struct Option: Sendable, Hashable {
+		/// "Yes, 70%, your vote".
+		public var text: String
+		public var title: String
+		/// The share of the votes, 0 to 1, when results are visible.
+		public var share: Double?
+		public var isOwnVote: Bool
 	}
 
 	public struct Reaction: Sendable, Hashable {
@@ -80,6 +95,9 @@ public struct PostDetail: Sendable, Hashable {
 		let name = SpokenText.name(shown.account.displayName, username: shown.account.username, emoji: settings.emojiInNames)
 		author = name == shown.account.acct ? name : "\(name), \(shown.account.acct)"
 		authorAccount = shown.account
+		authorName = name
+		authorHandle = "@" + shown.account.acct
+		authorInitial = name.first.map { String($0).uppercased() } ?? "?"
 		mentions = shown.mentions
 
 		if status.reblog != nil {
@@ -103,11 +121,7 @@ public struct PostDetail: Sendable, Hashable {
 
 		let showsQuote = shown.quote?.quotedStatus != nil
 		let text = PostText(html: shown.content, mentions: shown.mentions, hidingQuoteFallback: showsQuote)
-		paragraphs = text.text
-			.components(separatedBy: "\n\n")
-			.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-			.filter { !$0.isEmpty }
-		links = text.links.filter { $0.url != nil }
+		paragraphs = text.paragraphs
 
 		if let quote = shown.quote {
 			if let quoted = quote.quotedStatus?.value {
@@ -120,13 +134,26 @@ public struct PostDetail: Sendable, Hashable {
 		}
 
 		media = shown.mediaAttachments.map { attachment in
-			Attachment(id: attachment.id, label: PostVariables.media([attachment]), url: attachment.url ?? attachment.remoteURL)
+			Attachment(
+				id: attachment.id,
+				label: PostVariables.media([attachment]),
+				url: attachment.url ?? attachment.remoteURL,
+				preview: attachment.previewURL,
+				plays: attachment.type != .image
+			)
 		}
 
 		if let poll = shown.poll {
 			let own = Set(poll.ownVotes ?? [])
+			let total = poll.multiple ? (poll.votersCount ?? poll.votesCount) : poll.votesCount
 			let options = PostVariables.pollOptions(poll).enumerated().map { index, option in
-				own.contains(index) ? "\(option), your vote" : option
+				let votes = poll.options[index].votesCount
+				return Option(
+					text: own.contains(index) ? "\(option), your vote" : option,
+					title: poll.options[index].title,
+					share: votes.map { total > 0 ? Double($0) / Double(total) : 0 },
+					isOwnVote: own.contains(index)
+				)
 			}
 			let state = PostVariables.pollState(poll, in: environment)
 			self.poll = PollResults(options: options, summary: (poll.multiple ? "Choose any. " : "") + Self.capitalisedSentence(state))
@@ -190,17 +217,22 @@ public final class PostDetailModel {
 	private var threadLoaded = false
 	private let loadContext: @Sendable (String) async throws -> StatusContext
 	private let loadStatus: @Sendable (String) async throws -> Status
+	private let loadOriginal: (@Sendable () async throws -> Status)?
 	private let clock: @Sendable () -> Date
 
+	/// - Parameter loadOriginal: Reads the post from its own server, which
+	///   knows every reply, boost and favourite; yours only knows those it saw.
 	public init(
 		status: Status,
 		loadContext: @escaping @Sendable (String) async throws -> StatusContext,
 		loadStatus: @escaping @Sendable (String) async throws -> Status,
+		loadOriginal: (@Sendable () async throws -> Status)? = nil,
 		clock: @escaping @Sendable () -> Date = { Date() }
 	) {
 		self.status = status
 		self.loadContext = loadContext
 		self.loadStatus = loadStatus
+		self.loadOriginal = loadOriginal
 		self.clock = clock
 		now = clock()
 		// A post that's no reply and has no replies has no thread to load.
@@ -209,7 +241,17 @@ public final class PostDetailModel {
 	}
 
 	public convenience init(status: Status, client: MastodonClient) {
-		self.init(status: status, loadContext: { try await client.context(ofStatus: $0) }, loadStatus: { try await client.status(id: $0) })
+		var loadOriginal: (@Sendable () async throws -> Status)?
+		if let origin = OriginPost(uri: status.displayed.uri, localServer: client.instance) {
+			let remote = client.anonymous(at: origin.server)
+			loadOriginal = { try await remote.status(id: origin.id) }
+		}
+		self.init(
+			status: status,
+			loadContext: { try await client.context(ofStatus: $0) },
+			loadStatus: { try await client.status(id: $0) },
+			loadOriginal: loadOriginal
+		)
 	}
 
 	/// "2 replies", or "2 replies and 3 replies to them" when the thread goes
@@ -226,7 +268,14 @@ public final class PostDetailModel {
 	/// Fetches the post again for current counts. A failure keeps what's
 	/// shown: the post itself is already on screen.
 	public func refresh() async {
-		guard let fresh = try? await loadStatus(status.displayed.id) else { return }
+		async let original = try? loadOriginal?()
+		var fresh = (try? await loadStatus(status.displayed.id)) ?? status.displayed
+		if let original = await original {
+			fresh.repliesCount = original.repliesCount
+			fresh.reblogsCount = original.reblogsCount
+			fresh.favouritesCount = original.favouritesCount
+			fresh.quotesCount = original.quotesCount ?? fresh.quotesCount
+		}
 		if let boosted = status.reblog?.value, boosted.id == fresh.id {
 			status.reblog = Indirect(fresh)
 		} else {
@@ -241,6 +290,10 @@ public final class PostDetailModel {
 
 	public func label(for status: Status, templates: PostTemplates, settings: TextSettings) -> String {
 		templates.label(for: status, in: TextEnvironment(settings: settings, now: now))
+	}
+
+	public func summary(for status: Status, settings: TextSettings) -> PostSummary {
+		PostSummary(status: status, in: TextEnvironment(settings: settings, now: now))
 	}
 
 	/// Loads the thread, unless it's loaded already or there is none.
