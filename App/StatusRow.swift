@@ -33,6 +33,7 @@ struct StatusRow: View {
 	@Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 	@Environment(\.dynamicTypeSize) private var dynamicTypeSize
 	@Environment(\.postCommand) private var postCommand
+	@Environment(\.locale) private var locale
 	@State private var showingLinks = false
 	@State private var choosingProfile = false
 
@@ -43,7 +44,7 @@ struct StatusRow: View {
 			.contentShape(Rectangle())
 			.onTapGesture { navigate(opens) }
 			.accessibilityElement(children: .ignore)
-			.accessibilityLabel(label)
+			.accessibilityLabel(Text(spokenLabel))
 			.accessibilityIdentifier(isCurrent ? "currentPost" : "post")
 			.accessibilityAction(.default) { navigate(opens) }
 			// Named actions are the only VoiceOver path. They're listed in
@@ -128,6 +129,9 @@ struct StatusRow: View {
 					Button(person.label) { navigate(.profile(person.target)) }
 				}
 			}
+			// SwiftUI also takes the speech language from the locale; for a
+			// whole post in its language, set that too.
+			.environment(\.locale, wholePostLocale ?? locale)
 	}
 
 	/// "Alice favourited your post", with a symbol and when.
@@ -277,6 +281,37 @@ struct StatusRow: View {
 		}
 		.buttonStyle(.borderless)
 		.disabled(interactions == nil)
+	}
+
+	// MARK: Language
+
+	/// The label, with the post's words (or all of it) marked as the
+	/// post's language when the setting asks for it, so VoiceOver switches
+	/// voice. Untagged posts, and posts in the device's language, stay as
+	/// they are.
+	private var spokenLabel: AttributedString {
+		let reading = appearance?.postLanguage ?? .off
+		let device = Locale.current.language.languageCode?.identifier
+		guard let language = reading.language(of: status.displayed.language, device: device) else {
+			return AttributedString(PostLanguageMarks.strip(label))
+		}
+		var result = AttributedString()
+		for segment in PostLanguageMarks.segments(label) {
+			var piece = AttributedString(segment.text)
+			if reading == .whole || segment.isPost {
+				piece.accessibilitySpeechLanguage = language
+				piece.languageIdentifier = language
+			}
+			result += piece
+		}
+		return result
+	}
+
+	private var wholePostLocale: Locale? {
+		guard appearance?.postLanguage == .whole,
+			let language = PostLanguageReading.whole.language(of: status.displayed.language, device: Locale.current.language.languageCode?.identifier)
+		else { return nil }
+		return Locale(identifier: language)
 	}
 
 	// MARK: Actions

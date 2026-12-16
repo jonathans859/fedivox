@@ -465,7 +465,7 @@ private struct PostsList: View {
 			ForEach(posts.statuses, id: \.id) { status in
 				StatusRow(
 					status: status,
-					label: posts.label(for: status, templates: appearance?.templates ?? .default, settings: appearance?.text ?? .default),
+					label: posts.label(for: status, templates: appearance?.templates ?? .default, settings: appearance?.labelSettings ?? .default),
 					summary: posts.summary(for: status, settings: appearance?.text ?? .default),
 					navigate: navigate
 				)

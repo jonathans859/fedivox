@@ -112,7 +112,7 @@ struct SearchView: View {
 				ForEach(model.statuses, id: \.id) { status in
 					StatusRow(
 						status: status,
-						label: model.label(for: status, templates: appearance?.templates ?? .default, settings: appearance?.text ?? .default),
+						label: model.label(for: status, templates: appearance?.templates ?? .default, settings: appearance?.labelSettings ?? .default),
 						summary: model.summary(for: status, settings: appearance?.text ?? .default),
 						navigate: { route = $0 }
 					)

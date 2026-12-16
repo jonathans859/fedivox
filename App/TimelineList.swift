@@ -281,7 +281,7 @@ struct StatusTimelineView: View {
 		TimelineList(timeline: timeline, client: client) { status, navigate in
 			StatusRow(
 				status: status,
-				label: timeline.label(for: status, templates: appearance?.templates ?? .default, settings: appearance?.text ?? .default),
+				label: timeline.label(for: status, templates: appearance?.templates ?? .default, settings: appearance?.labelSettings ?? .default),
 				summary: timeline.summary(for: status, settings: appearance?.text ?? .default),
 				navigate: navigate
 			)

@@ -25,6 +25,12 @@ struct AppearanceSettingsView: View {
 				Text("Keep as written").tag(EmojiInNames.keep)
 			}
 			.pickerStyle(.menu)
+			Picker("Read posts in their own language", selection: $appearance.postLanguage) {
+				ForEach(PostLanguageReading.allCases, id: \.self) { reading in
+					Text(reading.name).tag(reading)
+				}
+			}
+			.pickerStyle(.menu)
 			ForEach(TemplateKind.allCases, id: \.self) { kind in
 				NavigationLink("\(kind.name) template") {
 					TemplateBuilderView(kind: kind, appearance: appearance)
