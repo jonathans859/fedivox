@@ -32,6 +32,11 @@ struct SettingsView: View {
 				Label("Notifications", systemImage: "bell")
 			}
 			NavigationLink {
+				KeyboardSettingsView(settings: settings)
+			} label: {
+				Label("Keyboard", systemImage: "keyboard")
+			}
+			NavigationLink {
 				SoundSettingsView(settings: settings, sounds: sounds)
 			} label: {
 				Label("Sounds", systemImage: "speaker.wave.2")

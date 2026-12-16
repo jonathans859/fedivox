@@ -34,7 +34,9 @@ struct RootView: View {
 		.environment(\.signedInAccountID, services.accounts.current?.accountID)
 		.environment(\.feedback, services.feedback)
 		.environment(services.appearance)
+		.environment(services.shortcutRecording)
 		.environment(\.compose, services.accounts.current == nil ? nil : ComposeAction { composing = $0 })
+		.environment(\.shortcutsActive, composing == nil)
 		.sheet(item: $composing) { request in
 			if let account = services.accounts.current {
 				ComposeView(model: ComposeModel(
@@ -96,6 +98,7 @@ private struct MainTabs: View {
 				.environment(live)
 				.environment(\.feedback, services.feedback)
 				.environment(services.appearance)
+				.environment(services.shortcutRecording)
 			)
 		}
 		// The navigation bars reach under the status bar, as in any app.
@@ -186,13 +189,24 @@ private struct MainTabs: View {
 }
 
 /// Keyboard shortcuts for the tabs: Command-1 to 9 in tab bar order,
-/// Command-Shift-P for My profile and Command-comma for Settings. Invisible
-/// buttons; the titles show in the iPad's shortcut overlay.
+/// Command-Shift-P for My profile and Command-comma for Settings, plus New
+/// post and Search as set in Settings. Invisible buttons; the titles show
+/// in the iPad's shortcut overlay.
 private struct TabShortcuts: View {
 	let tabs: [AppTab]
 	let select: (String) -> Void
+	@Environment(\.compose) private var compose
+	@Environment(\.shortcutsActive) private var active
+	@Environment(ShortcutRecording.self) private var recording: ShortcutRecording?
 
 	var body: some View {
+		ShortcutButtons(actions: [.newPost, .search]) { action in
+			switch action {
+			case .newPost: compose?()
+			case .search: select(AppTab.search.id)
+			default: break
+			}
+		}
 		ZStack {
 			ForEach(Array(tabs.prefix(9).enumerated()), id: \.element.id) { index, tab in
 				Button(tab.title) { select(tab.id) }
@@ -203,6 +217,7 @@ private struct TabShortcuts: View {
 			Button(AppTab.settings.title) { select(AppTab.settings.id) }
 				.keyboardShortcut(",", modifiers: .command)
 		}
+		.disabled(!active || recording?.isRecording == true)
 		.opacity(0)
 		.frame(width: 0, height: 0)
 		.accessibilityHidden(true)

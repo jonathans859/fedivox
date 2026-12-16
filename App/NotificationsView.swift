@@ -91,6 +91,7 @@ private struct NotificationRow: View {
 	@State private var answer: String?
 	@State private var answering = false
 	@Environment(\.feedback) private var feedback
+	@Environment(\.postCommand) private var postCommand
 	private var isOpenRequest: Bool {
 		notification.type == .followRequest && answer == nil
 	}
@@ -130,6 +131,16 @@ private struct NotificationRow: View {
 		.accessibilityIdentifier("notification")
 		.accessibilityAction(.default) { openProfile() }
 		// Listed in reverse: Accept, Decline, View profile.
+		// Of the post shortcuts, only View profile means anything here.
+		.onChange(of: postCommand) { _, command in
+			guard let command else { return }
+			if command.action == .viewProfile {
+				openProfile()
+			} else {
+				feedback?.failed()
+				AccessibilityNotification.Announcement("This notification has no post.").post()
+			}
+		}
 		.accessibilityActions {
 			Button("View profile") { openProfile() }
 			if isOpenRequest {

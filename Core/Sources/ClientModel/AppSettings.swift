@@ -43,6 +43,15 @@ public final class AppSettings {
 		didSet { defaults.set(uiSounds, forKey: Keys.uiSounds) }
 	}
 
+	/// Keyboard shortcuts; only changes from the defaults are kept.
+	public var shortcuts: ShortcutMap {
+		didSet {
+			if let data = try? JSONEncoder().encode(shortcuts) {
+				defaults.set(data, forKey: Keys.shortcuts)
+			}
+		}
+	}
+
 	@ObservationIgnored private let defaults: UserDefaults
 
 	enum Keys {
@@ -50,6 +59,7 @@ public final class AppSettings {
 		static let linksAsActions = "linksAsActions"
 		static let liveUpdates = "liveUpdates"
 		static let uiSounds = "uiSounds"
+		static let shortcuts = "shortcuts"
 	}
 
 	public init(defaults: UserDefaults = .standard) {
@@ -58,5 +68,6 @@ public final class AppSettings {
 		linksAsActions = defaults.object(forKey: Keys.linksAsActions) as? Bool ?? true
 		liveUpdates = defaults.object(forKey: Keys.liveUpdates) as? Bool ?? true
 		uiSounds = defaults.object(forKey: Keys.uiSounds) as? Bool ?? true
+		shortcuts = defaults.data(forKey: Keys.shortcuts).flatMap { try? JSONDecoder().decode(ShortcutMap.self, from: $0) } ?? .default
 	}
 }

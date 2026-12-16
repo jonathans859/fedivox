@@ -32,6 +32,7 @@ struct StatusRow: View {
 	@Environment(\.openURL) private var openURL
 	@Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 	@Environment(\.dynamicTypeSize) private var dynamicTypeSize
+	@Environment(\.postCommand) private var postCommand
 	@State private var showingLinks = false
 	@State private var choosingProfile = false
 
@@ -110,6 +111,11 @@ struct StatusRow: View {
 						Button("Open in browser") { openURL(url) }
 						Button("Copy link") { copy(url) }
 					}
+				}
+			}
+			.onChange(of: postCommand) { _, command in
+				if let command {
+					perform(command.action)
 				}
 			}
 			.confirmationDialog("Links", isPresented: $showingLinks) {
@@ -274,6 +280,60 @@ struct StatusRow: View {
 	}
 
 	// MARK: Actions
+
+	/// A keyboard shortcut pressed while this post was the current one.
+	/// What can't be done is said, with the failure sound.
+	private func perform(_ action: ShortcutAction) {
+		switch action {
+		case .reply:
+			if let compose {
+				compose(replyingTo: status)
+			}
+		case .boost:
+			if interactions != nil, Interactions.canBoost(status) {
+				act(.boost)
+			} else {
+				refuse("This post can't be boosted.")
+			}
+		case .quote:
+			if let compose, status.quotePermission != .none {
+				compose(quoting: status)
+			} else {
+				refuse("This post can't be quoted.")
+			}
+		case .favourite:
+			act(.favourite)
+		case .bookmark:
+			act(.bookmark)
+		case .viewProfile:
+			viewProfile()
+		case .viewThread:
+			navigate(.thread(status))
+		case .viewDetails:
+			navigate(.post(status, fromThread: inThread))
+		case .openLinks:
+			if links.isEmpty {
+				refuse("This post has no links.")
+			} else {
+				showingLinks = true
+			}
+		case .openInBrowser:
+			if let url = postURL {
+				openURL(url)
+			}
+		case .copyLink:
+			if let url = postURL {
+				copy(url)
+			}
+		case .newPost, .refresh, .search:
+			break
+		}
+	}
+
+	private func refuse(_ reason: String) {
+		feedback?.failed()
+		AccessibilityNotification.Announcement(reason).post()
+	}
 
 	/// What activating the post opens: in a thread its details, elsewhere
 	/// what the setting says.

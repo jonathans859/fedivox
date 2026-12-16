@@ -15,7 +15,10 @@ struct ThreadView: View {
 	/// "Loading" that VoiceOver starts reading.
 	@State private var showsProgress = false
 	@State private var position: String? = Self.currentID
-	@AccessibilityFocusState private var postFocused: Bool
+	/// The entry VoiceOver is on; keyboard shortcuts act on it.
+	@AccessibilityFocusState private var focusedEntry: String?
+	@State private var command: PostCommand?
+	@Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 	/// VoiceOver is put on the post once per opening, not every time its
 	/// row scrolls back into view.
 	@State private var focusedOnce = false
@@ -84,6 +87,17 @@ struct ThreadView: View {
 		}
 		// Starts at the post rather than scrolling there from the top.
 		.scrollPosition(id: $position, anchor: .top)
+		.background {
+			ShortcutButtons(actions: ShortcutAction.postActions) { action in
+				// Without VoiceOver, the post at the top of the screen.
+				guard let target = voiceOverEnabled ? focusedEntry : (focusedEntry ?? position) else {
+					AccessibilityNotification.Announcement("Move to a post first.").post()
+					return
+				}
+				command = PostCommand(target: target, action: action, serial: (command?.serial ?? 0) + 1)
+			}
+			.disabled(route != nil)
+		}
 	}
 
 	@ViewBuilder
@@ -99,15 +113,16 @@ struct ThreadView: View {
 		}
 		.padding(.horizontal)
 		.background(entry.isCurrent ? Color.accentColor.opacity(0.08) : Color.clear)
+		.accessibilityFocused($focusedEntry, equals: entry.id)
+		.environment(\.postCommand, command?.target == entry.id ? command : nil)
 		if entry.isCurrent {
 			// Rows are built lazily, so the post's row asks for VoiceOver
 			// itself when it exists, rather than the list when it appears.
 			row
-				.accessibilityFocused($postFocused)
 				.onAppear {
 					guard !focusedOnce else { return }
 					focusedOnce = true
-					postFocused = true
+					focusedEntry = Self.currentID
 				}
 		} else {
 			row

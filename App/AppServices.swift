@@ -15,6 +15,8 @@ final class AppServices {
 	let settings: AppSettings
 	/// How posts read: the text options and templates.
 	let appearance = PostAppearance()
+	/// Set while Settings records a shortcut.
+	let shortcutRecording = ShortcutRecording()
 	/// The sounds and vibrations for the person's own actions.
 	@ObservationIgnored let feedback: Feedback
 	let signIn: SignInModel

@@ -25,6 +25,8 @@ struct TimelineList<Item: TimelineItem, Row: View>: View {
 	/// The item a screen was opened from, to return to.
 	@State private var openedFrom: String?
 	@AccessibilityFocusState private var focusedPost: String?
+	/// The last shortcut pressed for a post, handed to that post's row.
+	@State private var command: PostCommand?
 	/// The screen opened from an item: a post, a profile.
 	@State private var route: Route?
 	/// Whether the device is online, to retry a failed first load.
@@ -107,10 +109,26 @@ struct TimelineList<Item: TimelineItem, Row: View>: View {
 							}
 						}
 						.onDisappear { visibleIDs.remove(item.id) }
+						.environment(\.postCommand, command?.target == item.id ? command : nil)
 				}
 				footer
 			}
 			.listStyle(.plain)
+			.background {
+				ShortcutButtons(actions: ShortcutAction.postActions + [.refresh]) { action in
+					if action == .refresh {
+						Task {
+							let anchor = topVisibleID
+							if await timeline.refresh() > 0, let anchor {
+								anchorAfterRefresh = anchor
+							}
+						}
+					} else {
+						send(action)
+					}
+				}
+				.disabled(route != nil)
+			}
 			.onChange(of: route) { _, route in
 				// Back from a screen: put the item on screen again, and VoiceOver on
 				// it, once the back animation is over.
@@ -200,6 +218,16 @@ struct TimelineList<Item: TimelineItem, Row: View>: View {
 				}
 			}
 		}
+	}
+
+	/// Hands a post shortcut to the post VoiceOver is on, or without
+	/// VoiceOver the newest one on screen.
+	private func send(_ action: ShortcutAction) {
+		guard let target = voiceOverEnabled ? focusedPost : (focusedPost ?? topVisibleID) else {
+			AccessibilityNotification.Announcement("Move to a post first.").post()
+			return
+		}
+		command = PostCommand(target: target, action: action, serial: (command?.serial ?? 0) + 1)
 	}
 
 	/// The newest item on screen: where the reader is.

@@ -63,9 +63,76 @@ struct PostDetailView: View {
 				ShareMenu(url: detail.url)
 			}
 		}
+		.background {
+			ShortcutButtons(actions: [.reply, .boost, .quote, .favourite, .bookmark, .viewProfile, .viewThread, .openInBrowser, .copyLink]) { perform($0) }
+				.disabled(route != nil || viewing != nil)
+		}
 		.task { await model.refresh() }
 		.routes($route, client: client)
 		.fullScreenCover(item: $viewing) { ImageViewer(request: $0) }
+	}
+
+	/// A keyboard shortcut, for this post.
+	private func perform(_ action: ShortcutAction) {
+		let shown = model.status.displayed
+		let url = shown.url ?? URL(string: shown.uri)
+		switch action {
+		case .reply:
+			compose?(replyingTo: model.status)
+		case .quote:
+			if let compose, model.status.quotePermission != .none {
+				compose(quoting: model.status)
+			} else {
+				refuse("This post can't be quoted.")
+			}
+		case .boost:
+			if Interactions.canBoost(model.status) {
+				toggleByKey(.boost)
+			} else {
+				refuse("This post can't be boosted.")
+			}
+		case .favourite:
+			toggleByKey(.favourite)
+		case .bookmark:
+			toggleByKey(.bookmark)
+		case .viewProfile:
+			route = .profile(.local(shown.account))
+		case .viewThread:
+			route = .thread(model.status)
+		case .openInBrowser:
+			if let url { openURL(url) }
+		case .copyLink:
+			if let url {
+				UIPasteboard.general.url = url
+				AccessibilityNotification.Announcement("Link copied.").post()
+			}
+		default:
+			break
+		}
+	}
+
+	/// Like the buttons, but VoiceOver may be anywhere, so the result is
+	/// always said.
+	private func toggleByKey(_ interaction: Interaction) {
+		guard let interactions else { return }
+		let status = model.status
+		Task {
+			let wasOn = interactions.isOn(interaction, for: status)
+			let said = await interactions.toggle(interaction, on: status)
+			if interactions.isOn(interaction, for: status) != wasOn {
+				feedback?.done()
+			} else {
+				feedback?.failed()
+			}
+			if let said {
+				AccessibilityNotification.Announcement(said).post()
+			}
+		}
+	}
+
+	private func refuse(_ reason: String) {
+		feedback?.failed()
+		AccessibilityNotification.Announcement(reason).post()
 	}
 	// MARK: The post
 

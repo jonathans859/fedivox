@@ -32,7 +32,6 @@ private struct TabToolbar: ViewModifier {
 						} label: {
 							Label("New post", systemImage: "square.and.pencil")
 						}
-						.keyboardShortcut("n", modifiers: .command)
 					}
 				}
 			}
