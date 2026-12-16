@@ -270,6 +270,23 @@ public final class AccountListModel {
 		self.emptyMessage = emptyMessage
 	}
 
+	/// Takes someone off the list, after unmuting or unblocking them.
+	public func remove(_ account: Account) {
+		accounts.removeAll { $0.id == account.id }
+	}
+
+	/// The people you muted or blocked, with what undoes it.
+	public static func hidden(_ kind: AccountAction, client: MastodonClient) -> AccountListModel {
+		AccountListModel(
+			first: {
+				let page = kind == .unblock ? try await client.blockedAccounts(limit: 80) : try await client.mutedAccounts(limit: 80)
+				return FirstPage(page: page, server: nil)
+			},
+			page: { try await client.page($0) },
+			emptyMessage: kind == .unblock ? "You haven't blocked anyone." : "You haven't muted anyone."
+		)
+	}
+
 	/// How to open someone's profile from this list.
 	public func target(for account: Account) -> ProfileTarget {
 		if let listServer {

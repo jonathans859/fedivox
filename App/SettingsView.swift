@@ -48,7 +48,7 @@ struct SettingsView: View {
 				Label("Sounds", systemImage: "speaker.wave.2")
 			}
 			NavigationLink {
-				AccountSettingsView(account: account, signOut: signOut)
+				AccountSettingsView(account: account, client: client, signOut: signOut)
 			} label: {
 				Label("Account", systemImage: "person.crop.circle")
 			}
@@ -152,6 +152,7 @@ private struct SoundSettingsView: View {
 
 private struct AccountSettingsView: View {
 	let account: SignedInAccount
+	let client: MastodonClient
 	let signOut: () async -> Void
 	@State private var confirmingSignOut = false
 
@@ -160,6 +161,15 @@ private struct AccountSettingsView: View {
 			LabeledContent("Signed in as") {
 				Text(account.handle)
 					.foregroundStyle(.primary)
+			}
+			NavigationLink("Muted people") {
+				AccountListView(title: "Muted people", model: .hidden(.unmute, client: client), client: client, undo: .unmute)
+			}
+			NavigationLink("Blocked people") {
+				AccountListView(title: "Blocked people", model: .hidden(.unblock, client: client), client: client, undo: .unblock)
+			}
+			NavigationLink("Followed hashtags") {
+				FollowedHashtagsView(client: client)
 			}
 			Button("Sign out of \(account.handle)", role: .destructive) {
 				confirmingSignOut = true

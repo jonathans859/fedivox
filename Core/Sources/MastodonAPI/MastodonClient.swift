@@ -264,6 +264,25 @@ public struct MastodonClient: Sendable {
 		try await page(url(for: "/api/v1/accounts/\(Self.pathComponent(accountID))/followers", query: limitQuery(limit)))
 	}
 
+	/// The people you muted, paged through the Link header.
+	public func mutedAccounts(limit: Int? = nil) async throws -> Page<Account> {
+		try await page(url(for: "/api/v1/mutes", query: limitQuery(limit)))
+	}
+
+	/// The people you blocked, paged through the Link header.
+	public func blockedAccounts(limit: Int? = nil) async throws -> Page<Account> {
+		try await page(url(for: "/api/v1/blocks", query: limitQuery(limit)))
+	}
+
+	/// Follows a hashtag, so its posts reach Home.
+	public func followHashtag(_ name: String) async throws -> Tag {
+		try await postForm("/api/v1/tags/\(Self.pathComponent(name))/follow", fields: [])
+	}
+
+	public func unfollowHashtag(_ name: String) async throws -> Tag {
+		try await postForm("/api/v1/tags/\(Self.pathComponent(name))/unfollow", fields: [])
+	}
+
 	/// Who an account follows, paged like `followers`.
 	public func following(accountID: String, limit: Int? = nil) async throws -> Page<Account> {
 		try await page(url(for: "/api/v1/accounts/\(Self.pathComponent(accountID))/following", query: limitQuery(limit)))
