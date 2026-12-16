@@ -299,7 +299,8 @@ struct StatusRow: View {
 		for segment in PostLanguageMarks.segments(label) {
 			var piece = AttributedString(segment.text)
 			if reading == .whole || segment.isPost {
-				piece.accessibilitySpeechLanguage = language
+				// Foundation's language tag: UIKit's speech-language
+				// attribute has no counterpart in SwiftUI's scopes.
 				piece.languageIdentifier = language
 			}
 			result += piece
