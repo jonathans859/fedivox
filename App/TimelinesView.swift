@@ -39,6 +39,11 @@ struct TimelinesView: View {
 				} label: {
 					Label("Manage lists", systemImage: "list.bullet")
 				}
+				NavigationLink {
+					ScheduledPostsView(client: client)
+				} label: {
+					Label("Scheduled posts", systemImage: "calendar.badge.clock")
+				}
 			}
 			if let problem = directory.problem {
 				Section {

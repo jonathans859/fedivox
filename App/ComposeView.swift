@@ -123,6 +123,16 @@ struct ComposeView: View {
 						}
 					}
 					.pickerStyle(.menu)
+					Toggle("Post later", isOn: Binding(
+						get: { model.scheduledAt != nil },
+						set: { model.scheduledAt = $0 ? (model.scheduledAt ?? model.earliestSchedule.addingTimeInterval(55 * 60)) : nil }
+					))
+					if let scheduledAt = model.scheduledAt {
+						DatePicker("Post at", selection: Binding(
+							get: { scheduledAt },
+							set: { model.scheduledAt = $0 }
+						), in: model.earliestSchedule...)
+					}
 				}
 				if let progress = model.progress {
 					Section {
@@ -147,7 +157,7 @@ struct ComposeView: View {
 					Button("Cancel", action: cancel)
 				}
 				ToolbarItem(placement: .confirmationAction) {
-					Button(model.replyTo == nil ? "Post" : "Reply", action: send)
+					Button(model.scheduledAt != nil ? "Schedule" : (model.replyTo == nil ? "Post" : "Reply"), action: send)
 						.disabled(!model.canSend)
 				}
 			}
@@ -344,8 +354,15 @@ struct ComposeView: View {
 
 	private func send() {
 		Task {
-			guard await model.send() != nil else { return }
-			let done = model.replyTo == nil ? "Posted." : "Reply sent."
+			let sent = await model.send()
+			let done: String
+			if case .scheduled(let date) = model.phase {
+				done = "Scheduled for \(date.formatted(date: .abbreviated, time: .shortened))."
+			} else if sent != nil {
+				done = model.replyTo == nil ? "Posted." : "Reply sent."
+			} else {
+				return
+			}
 			feedback?.sent()
 			dismiss()
 			try? await Task.sleep(for: .milliseconds(600))

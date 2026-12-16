@@ -11,6 +11,8 @@ public final class ComposeModel {
 		case sending
 		case failed(String)
 		case sent(Status)
+		/// Scheduled instead of sent, for this time.
+		case scheduled(Date)
 	}
 
 	/// What the screen needs from outside, so tests can stand in.
@@ -23,14 +25,18 @@ public final class ComposeModel {
 		public var describe: @Sendable (_ id: String, _ description: String) async throws -> Void
 		/// People or hashtags matching what's being typed.
 		public var suggest: @Sendable (ComposeToken.Kind, String) async throws -> [ComposeSuggestion]
+		/// Publishes later; answers when.
+		public var schedule: @Sendable (NewPost, Date, String) async throws -> Date
 
 		public init(
 			publish: @escaping @Sendable (NewPost, String) async throws -> Status,
 			limits: @escaping @Sendable () async throws -> Instance,
 			upload: @escaping @Sendable (FileUpload, String?) async throws -> String = { _, _ in throw MastodonError.offline },
 			describe: @escaping @Sendable (_ id: String, _ description: String) async throws -> Void = { _, _ in throw MastodonError.offline },
-			suggest: @escaping @Sendable (ComposeToken.Kind, String) async throws -> [ComposeSuggestion] = { _, _ in [] }
+			suggest: @escaping @Sendable (ComposeToken.Kind, String) async throws -> [ComposeSuggestion] = { _, _ in [] },
+			schedule: @escaping @Sendable (NewPost, Date, String) async throws -> Date = { _, _, _ in throw MastodonError.offline }
 		) {
+			self.schedule = schedule
 			self.publish = publish
 			self.limits = limits
 			self.upload = upload
@@ -51,7 +57,8 @@ public final class ComposeModel {
 					case .hashtag:
 						try await client.search(query, kind: .hashtags, resolve: false, limit: 5).hashtags.map { ComposeSuggestion(tag: $0) }
 					}
-				}
+				},
+				schedule: { try await client.schedule($0, at: $1, idempotencyKey: $2).scheduledAt }
 			)
 		}
 	}
@@ -80,6 +87,10 @@ public final class ComposeModel {
 	public var visibility: Visibility
 	/// ISO 639-1 code; nil lets the server use the account's default.
 	public var language: String?
+	/// When to publish it; nil for now.
+	public var scheduledAt: Date?
+	/// The clock, for checking the scheduled time; tests set their own.
+	@ObservationIgnored public var now: @Sendable () -> Date = { Date() }
 	public let replyTo: Status?
 	/// The post being quoted, if any.
 	public let quoting: Status?
@@ -181,6 +192,9 @@ public final class ComposeModel {
 
 	/// Why it can't be sent as it is, besides length, as a sentence.
 	public var invalidReason: String? {
+		if let scheduledAt, scheduledAt < now().addingTimeInterval(Self.minimumScheduleDelay) {
+			return "Schedule it at least 5 minutes from now."
+		}
 		for (index, attachment) in attachments.enumerated() where attachment.description.count > descriptionLimit {
 			return "The description of picture \(index + 1) is \((attachment.description.count - descriptionLimit).formatted()) characters too long."
 		}
@@ -391,6 +405,10 @@ public final class ComposeModel {
 					)
 				}
 			)
+			if let scheduledAt {
+				phase = .scheduled(try await services.schedule(post, scheduledAt, idempotencyKey))
+				return nil
+			}
 			let status = try await services.publish(post, idempotencyKey)
 			phase = .sent(status)
 			return status
@@ -402,6 +420,14 @@ public final class ComposeModel {
 			phase = .failed("Couldn't send. \(reason)")
 			return nil
 		}
+	}
+
+	/// The server refuses times sooner than this.
+	public static let minimumScheduleDelay: TimeInterval = 5 * 60
+
+	/// The earliest time to offer, with a minute to spare for sending.
+	public var earliestSchedule: Date {
+		now().addingTimeInterval(Self.minimumScheduleDelay + 60)
 	}
 
 	/// Spoken names for the choices, most public first.
