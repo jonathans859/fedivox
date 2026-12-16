@@ -92,7 +92,7 @@ public struct PostDetail: Sendable, Hashable {
 	public init(status: Status, in environment: TextEnvironment) {
 		let shown = status.displayed
 		let settings = environment.settings
-		let name = SpokenText.name(shown.account.displayName, username: shown.account.username, emoji: settings.emojiInNames)
+		let name = SpokenText.name(of: shown.account, settings: settings)
 		author = name == shown.account.acct ? name : "\(name), \(shown.account.acct)"
 		authorAccount = shown.account
 		authorName = name
@@ -101,7 +101,7 @@ public struct PostDetail: Sendable, Hashable {
 		mentions = shown.mentions
 
 		if status.reblog != nil {
-			let boosterName = SpokenText.name(status.account.displayName, username: status.account.username, emoji: settings.emojiInNames)
+			let boosterName = SpokenText.name(of: status.account, settings: settings)
 			booster = "Boosted by \(boosterName)."
 			boosterAccount = status.account
 		}
@@ -125,7 +125,7 @@ public struct PostDetail: Sendable, Hashable {
 
 		if let quote = shown.quote {
 			if let quoted = quote.quotedStatus?.value {
-				let quoteAuthor = SpokenText.name(quoted.account.displayName, username: quoted.account.username, emoji: settings.emojiInNames)
+				let quoteAuthor = SpokenText.name(of: quoted.account, settings: settings)
 				let quoteText = PostText(html: quoted.content, mentions: quoted.mentions).text
 				self.quote = QuotedPost(label: "Quoting \(quoteAuthor): \(quoteText)", status: quoted)
 			} else {

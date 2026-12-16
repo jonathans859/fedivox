@@ -26,6 +26,9 @@ struct AppearanceSettingsView: View {
 			}
 			.pickerStyle(.menu)
 			Toggle("Read posts in their own language", isOn: $appearance.readsPostLanguage)
+			NavigationLink("Nicknames") {
+				NicknamesView(appearance: appearance)
+			}
 			ForEach(TemplateKind.allCases, id: \.self) { kind in
 				NavigationLink("\(kind.name) template") {
 					TemplateBuilderView(kind: kind, appearance: appearance)
@@ -34,5 +37,41 @@ struct AppearanceSettingsView: View {
 		}
 		.navigationTitle("Appearance")
 		.navigationBarTitleDisplayMode(.inline)
+	}
+}
+
+/// Your nicknames for people, each with Remove. They're given from a
+/// profile's More menu.
+private struct NicknamesView: View {
+	let appearance: PostAppearance
+	@Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+
+	var body: some View {
+		List {
+			if appearance.text.nicknames.isEmpty {
+				Text("No nicknames yet. Give one from a profile's More actions menu.")
+			}
+			ForEach(appearance.text.nicknames.sorted { $0.value.localizedStandardCompare($1.value) == .orderedAscending }, id: \.key) { key, nickname in
+				VStack(alignment: .leading, spacing: 2) {
+					Text(nickname)
+					Text("@" + key)
+						.font(.subheadline)
+				}
+				.accessibilityElement(children: .combine)
+				.accessibilityAction(named: "Remove") { remove(key) }
+				.swipeActions {
+					if !voiceOverEnabled {
+						Button("Remove", role: .destructive) { remove(key) }
+					}
+				}
+			}
+		}
+		.navigationTitle("Nicknames")
+		.navigationBarTitleDisplayMode(.inline)
+	}
+
+	private func remove(_ key: String) {
+		appearance.text.nicknames[key] = nil
+		AccessibilityNotification.Announcement("Removed.").post()
 	}
 }

@@ -31,11 +31,11 @@ public struct PostSummary: Sendable, Hashable {
 	public init(status: Status, in environment: TextEnvironment) {
 		let shown = status.displayed
 		let settings = environment.settings
-		name = SpokenText.name(shown.account.displayName, username: shown.account.username, emoji: settings.emojiInNames)
+		name = SpokenText.name(of: shown.account, settings: settings)
 		handle = "@" + shown.account.acct
 		time = Self.shortTime(shown.createdAt, in: environment)
 		if status.reblog != nil {
-			booster = SpokenText.name(status.account.displayName, username: status.account.username, emoji: settings.emojiInNames) + " boosted"
+			booster = SpokenText.name(of: status.account, settings: settings) + " boosted"
 		}
 		if let accountID = shown.inReplyToAccountID, accountID != shown.account.id,
 			let mention = shown.mentions.first(where: { $0.id == accountID }) {

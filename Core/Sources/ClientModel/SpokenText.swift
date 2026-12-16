@@ -1,3 +1,4 @@
+import MastodonAPI
 import Foundation
 
 /// Where and when text is being read: the clock, and the device's locale and
@@ -96,6 +97,15 @@ enum SpokenText {
 
 	/// A display name with custom emoji handled as the settings say. Falls back
 	/// to the username when nothing is left.
+	/// Their name as read: your nickname for them, else their display
+	/// name with its emoji as set.
+	static func name(of account: Account, settings: TextSettings) -> String {
+		if let nickname = settings.nickname(for: account) {
+			return nickname
+		}
+		return name(account.displayName, username: account.username, emoji: settings.emojiInNames)
+	}
+
 	static func name(_ displayName: String, username: String, emoji: EmojiInNames) -> String {
 		var name = displayName
 		switch emoji {

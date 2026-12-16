@@ -42,7 +42,7 @@ public struct ProfileDetail: Sendable, Hashable {
 	/// `server` completes handles of accounts on your own server.
 	public init(account: Account, server: String?, in environment: TextEnvironment) {
 		let settings = environment.settings
-		name = SpokenText.name(account.displayName, username: account.username, emoji: settings.emojiInNames)
+		name = SpokenText.name(of: account, settings: settings)
 		if account.acct.contains("@") {
 			handle = account.acct
 		} else if let server {
@@ -431,6 +431,6 @@ public final class AccountListModel {
 
 	/// The name as the settings say to show it.
 	public static func name(for account: Account, settings: TextSettings) -> String {
-		SpokenText.name(account.displayName, username: account.username, emoji: settings.emojiInNames)
+		SpokenText.name(of: account, settings: settings)
 	}
 }

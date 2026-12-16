@@ -72,7 +72,7 @@ public enum PostVariables {
 		let settings = environment.settings
 		var values: [String: TemplateValue] = [:]
 
-		values["author"] = .text(SpokenText.name(shown.account.displayName, username: shown.account.username, emoji: settings.emojiInNames))
+		values["author"] = .text(SpokenText.name(of: shown.account, settings: settings))
 		values["handle"] = .text(shown.account.acct)
 
 		let showsQuote = shown.quote?.quotedStatus != nil
@@ -103,7 +103,7 @@ public enum PostVariables {
 
 		if let quote = shown.quote {
 			if let quoted = quote.quotedStatus?.value {
-				values["quote_author"] = .text(SpokenText.name(quoted.account.displayName, username: quoted.account.username, emoji: settings.emojiInNames))
+				values["quote_author"] = .text(SpokenText.name(of: quoted.account, settings: settings))
 				values["quote_text"] = .text(PostText(html: quoted.content, mentions: quoted.mentions).text)
 			} else {
 				values["quote_status"] = .text(quoteStatus(quote.state))
@@ -111,7 +111,7 @@ public enum PostVariables {
 		}
 
 		if status.reblog != nil {
-			values["booster"] = .text(SpokenText.name(status.account.displayName, username: status.account.username, emoji: settings.emojiInNames))
+			values["booster"] = .text(SpokenText.name(of: status.account, settings: settings))
 		}
 		values["is_reply"] = .flag(shown.inReplyToID != nil)
 		if let accountID = shown.inReplyToAccountID {
@@ -134,7 +134,7 @@ public enum PostVariables {
 	public static func values(for notification: MastodonNotification, in environment: TextEnvironment) -> [String: TemplateValue] {
 		var values: [String: TemplateValue] = notification.status.map { Self.values(for: $0, in: environment) } ?? [:]
 		let actor = notification.account
-		values["actor"] = .text(SpokenText.name(actor.displayName, username: actor.username, emoji: environment.settings.emojiInNames))
+		values["actor"] = .text(SpokenText.name(of: actor, settings: environment.settings))
 		values["actor_handle"] = .text(actor.acct)
 		values["action"] = .text(action(notification.type))
 		// The notification's time, not the post's: a favourite today of a post

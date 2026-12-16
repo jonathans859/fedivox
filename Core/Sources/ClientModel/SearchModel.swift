@@ -182,7 +182,7 @@ public final class SearchModel {
 
 	/// "Alice, alice@example.social".
 	public func label(for account: Account, settings: TextSettings) -> String {
-		let name = SpokenText.name(account.displayName, username: account.username, emoji: settings.emojiInNames)
+		let name = SpokenText.name(of: account, settings: settings)
 		return name == account.acct ? name : "\(name), \(account.acct)"
 	}
 }

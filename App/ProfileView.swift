@@ -67,7 +67,7 @@ struct ProfileView: View {
 				VStack(alignment: .leading, spacing: 12) {
 					names(detail)
 					if let relationship {
-						RelationshipControls(model: relationship, client: client, confirmingBlock: $confirmingBlock)
+						RelationshipControls(model: relationship, account: account, client: client, confirmingBlock: $confirmingBlock)
 					}
 					ForEach(detail.notes, id: \.self) { note in
 						Label(note, systemImage: "info.circle")
@@ -375,9 +375,13 @@ struct ProfileView: View {
 /// notifications as switches, mute and block.
 private struct RelationshipControls: View {
 	let model: RelationshipModel
+	let account: Account
 	let client: MastodonClient
 	@Binding var confirmingBlock: Bool
 	@State private var choosingLists = false
+	@State private var namingThem = false
+	@State private var nickname = ""
+	@Environment(PostAppearance.self) private var appearance: PostAppearance?
 	@Environment(\.feedback) private var feedback
 
 	var body: some View {
@@ -406,6 +410,14 @@ private struct RelationshipControls: View {
 		.confirmationDialog("Block \(model.name)?", isPresented: $confirmingBlock, titleVisibility: .visible) {
 			Button("Block", role: .destructive) { run(.block) }
 		}
+		.alert("Nickname for \(model.name)", isPresented: $namingThem) {
+			TextField("Nickname", text: $nickname)
+			Button("Save") { setNickname(nickname) }
+			if appearance?.text.nickname(for: account) != nil {
+				Button("Remove nickname", role: .destructive) { setNickname("") }
+			}
+			Button("Cancel", role: .cancel) {}
+		}
 		.sheet(isPresented: $choosingLists) {
 			ListMembershipView(name: model.name, membership: ListMembership(accountID: model.accountID, client: client))
 		}
@@ -430,6 +442,16 @@ private struct RelationshipControls: View {
 		if model.relationship?.following == true {
 			Button("Lists…") { choosingLists = true }
 		}
+		Button("Nickname…") {
+			nickname = appearance?.text.nickname(for: account) ?? ""
+			namingThem = true
+		}
+	}
+
+	private func setNickname(_ text: String) {
+		guard let appearance else { return }
+		appearance.text.nicknames = Nicknames.setting(text, for: account, in: appearance.text.nicknames)
+		feedback?.done()
 	}
 
 	private func run(_ command: RelationshipModel.Command) {

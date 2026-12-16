@@ -59,7 +59,7 @@ public final class RelationshipModel {
 	/// `account` must be your server's copy: its id is what the server knows.
 	public init(account: Account, settings: TextSettings, services: Services) {
 		accountID = account.id
-		name = SpokenText.name(account.displayName, username: account.username, emoji: settings.emojiInNames)
+		name = SpokenText.name(of: account, settings: settings)
 		locked = account.locked
 		self.services = services
 	}

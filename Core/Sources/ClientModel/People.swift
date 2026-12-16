@@ -55,13 +55,13 @@ public struct PersonChoice: Hashable, Sendable {
 		}
 		if let notification {
 			let actor = notification.account
-			let name = SpokenText.name(actor.displayName, username: actor.username, emoji: settings.emojiInNames)
+			let name = SpokenText.name(of: actor, settings: settings)
 			add("\(name), \(PostVariables.action(notification.type))", .local(actor))
 		}
-		let author = SpokenText.name(shown.account.displayName, username: shown.account.username, emoji: settings.emojiInNames)
+		let author = SpokenText.name(of: shown.account, settings: settings)
 		add("\(author), author", .local(shown.account))
 		if status.reblog != nil {
-			let booster = SpokenText.name(status.account.displayName, username: status.account.username, emoji: settings.emojiInNames)
+			let booster = SpokenText.name(of: status.account, settings: settings)
 			add("\(booster), boosted it", .local(status.account))
 		}
 		for mention in shown.mentions {

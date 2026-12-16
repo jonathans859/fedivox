@@ -531,7 +531,7 @@ extension Timeline where Item == Conversation {
 		let author = conversation.lastStatus?.account.id
 		guard conversation.accounts.contains(where: { $0.id != author }) else { return nil }
 		let names = conversation.accounts.map {
-			SpokenText.name($0.displayName, username: $0.username, emoji: settings.emojiInNames)
+			SpokenText.name(of: $0, settings: settings)
 		}
 		switch names.count {
 		case 0: return nil

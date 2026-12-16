@@ -20,7 +20,7 @@ public struct NotificationSummary: Sendable, Hashable {
 
 	public init(notification: MastodonNotification, in environment: TextEnvironment) {
 		let actor = notification.account
-		let name = SpokenText.name(actor.displayName, username: actor.username, emoji: environment.settings.emojiInNames)
+		let name = SpokenText.name(of: actor, settings: environment.settings)
 		actorName = name
 		line = "\(name) \(PostVariables.action(notification.type))"
 		time = PostSummary.shortTime(notification.createdAt, in: environment)

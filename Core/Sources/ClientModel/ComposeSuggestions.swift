@@ -72,7 +72,7 @@ public struct ComposeSuggestion: Identifiable, Equatable, Sendable {
 	}
 
 	public init(account: Account, settings: TextSettings = .default) {
-		let name = SpokenText.name(account.displayName, username: account.username, emoji: settings.emojiInNames)
+		let name = SpokenText.name(of: account, settings: settings)
 		self.init(insertion: "@" + account.acct, label: "\(name), @\(account.acct)")
 	}
 

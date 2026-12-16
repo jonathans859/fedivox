@@ -1,4 +1,6 @@
 import Foundation
+import MastodonAPI
+import TestFixtures
 import Testing
 @testable import ClientModel
 
@@ -28,5 +30,30 @@ struct ReadingLanguageTests {
 		#expect(readingLanguage(of: "pt-BR", device: "pt") == nil)
 		#expect(readingLanguage(of: nil, device: "en") == nil)
 		#expect(readingLanguage(of: "", device: "en") == nil)
+	}
+}
+
+@MainActor
+struct NicknameTests {
+	@Test func aNicknameReplacesTheNameEverywhere() throws {
+		let status = try MastodonJSON.decoder().decode(Status.self, from: TestFixtures.data("status"))
+		var settings = TextSettings()
+		settings.nicknames = Nicknames.setting("  Mum ", for: status.account, in: [:])
+		#expect(settings.nickname(for: status.account) == "Mum")
+		#expect(SpokenText.name(of: status.account, settings: settings) == "Mum")
+		#expect(PostSummary(status: status, in: TextEnvironment(settings: settings)).name == "Mum")
+		#expect(Nicknames.setting(" ", for: status.account, in: settings.nicknames).isEmpty)
+	}
+
+	@Test func oldSavedSettingsStillLoad() throws {
+		let old = #"{"timeFormat":"absolute","contentWarnings":"textOnly","emojiInNames":"keep","order":"oldestFirst"}"#
+		let settings = try JSONDecoder().decode(TextSettings.self, from: Data(old.utf8))
+		#expect(settings.timeFormat == .absolute)
+		#expect(settings.order == .oldestFirst)
+		#expect(settings.nicknames.isEmpty)
+		let odd = #"{"timeFormat":"someday","order":"oldestFirst"}"#
+		let kept = try JSONDecoder().decode(TextSettings.self, from: Data(odd.utf8))
+		#expect(kept.timeFormat == .relative)
+		#expect(kept.order == .oldestFirst)
 	}
 }
