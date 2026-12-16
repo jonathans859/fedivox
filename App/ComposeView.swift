@@ -27,6 +27,8 @@ struct ComposeRequest: Identifiable {
 struct ComposeView: View {
 	@State private var model: ComposeModel
 	@FocusState private var textFocused: Bool
+	/// The cursor in the text, for @mention and #hashtag suggestions.
+	@State private var selection: TextSelection?
 	@State private var confirmingDiscard = false
 	@State private var pickingPictures = false
 	@State private var pickedItems: [PhotosPickerItem] = []
@@ -52,9 +54,19 @@ struct ComposeView: View {
 					if model.hasContentWarning {
 						TextField("Warning", text: $model.contentWarning, axis: .vertical)
 					}
-					TextField(model.replyTo == nil ? "What's on your mind?" : "Your reply", text: $model.text, axis: .vertical)
+					TextField(text: $model.text, selection: $selection, prompt: Text(placeholder), axis: .vertical) {
+						Text(placeholder)
+					}
 						.lineLimit(5...)
 						.focused($textFocused)
+					if !model.suggestions.isEmpty {
+						Text("Suggestions")
+							.font(.headline)
+							.accessibilityAddTraits(.isHeader)
+						ForEach(model.suggestions) { suggestion in
+							Button(suggestion.label) { accept(suggestion) }
+						}
+					}
 					Text(model.remainingDescription)
 						.font(.footnote.weight(model.remaining < 0 ? .bold : .regular))
 						.foregroundStyle(model.remaining < 0 ? Color.primary : Color.subtle)
@@ -119,6 +131,14 @@ struct ComposeView: View {
 				Button("Keep writing", role: .cancel) {}
 			}
 			.interactiveDismissDisabled(hasWritten)
+			.onChange(of: selection) { reportCursor() }
+			.onChange(of: model.text) { reportCursor() }
+			// Once per word: the list appears right after the text.
+			.onChange(of: model.suggestions.isEmpty) { _, isEmpty in
+				if !isEmpty {
+					AccessibilityNotification.Announcement("Suggestions below.").post()
+				}
+			}
 			.photosPicker(isPresented: $pickingPictures, selection: $pickedItems, maxSelectionCount: max(1, model.attachmentsLeft), matching: .images)
 			.onChange(of: pickedItems) { _, items in
 				guard !items.isEmpty else { return }
@@ -148,6 +168,28 @@ struct ComposeView: View {
 
 	/// A picture: its heading, its description, and buttons to move or
 	/// remove it.
+	private var placeholder: String {
+		model.replyTo == nil ? "What's on your mind?" : "Your reply"
+	}
+
+	/// Tells the model where the cursor is, as a character offset.
+	private func reportCursor() {
+		guard case .selection(let range) = selection?.indices else {
+			model.cursorMoved(to: model.text.count)
+			return
+		}
+		let end = min(range.upperBound, model.text.endIndex)
+		model.cursorMoved(to: model.text.distance(from: model.text.startIndex, to: end))
+	}
+
+	/// Puts the suggestion in the text and goes back to typing after it.
+	private func accept(_ suggestion: ComposeSuggestion) {
+		guard let cursor = model.accept(suggestion) else { return }
+		let offset = min(cursor, model.text.count)
+		selection = TextSelection(insertionPoint: model.text.index(model.text.startIndex, offsetBy: offset))
+		textFocused = true
+	}
+
 	private func pictureSection(index: Int, attachment: ComposeModel.Attachment) -> some View {
 		let number = index + 1
 		return Section {

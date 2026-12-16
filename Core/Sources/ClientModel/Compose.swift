@@ -21,17 +21,21 @@ public final class ComposeModel {
 		public var upload: @Sendable (FileUpload, String?) async throws -> String
 		/// Changes an uploaded picture's description.
 		public var describe: @Sendable (_ id: String, _ description: String) async throws -> Void
+		/// People or hashtags matching what's being typed.
+		public var suggest: @Sendable (ComposeToken.Kind, String) async throws -> [ComposeSuggestion]
 
 		public init(
 			publish: @escaping @Sendable (NewPost, String) async throws -> Status,
 			limits: @escaping @Sendable () async throws -> Instance,
 			upload: @escaping @Sendable (FileUpload, String?) async throws -> String = { _, _ in throw MastodonError.offline },
-			describe: @escaping @Sendable (_ id: String, _ description: String) async throws -> Void = { _, _ in throw MastodonError.offline }
+			describe: @escaping @Sendable (_ id: String, _ description: String) async throws -> Void = { _, _ in throw MastodonError.offline },
+			suggest: @escaping @Sendable (ComposeToken.Kind, String) async throws -> [ComposeSuggestion] = { _, _ in [] }
 		) {
 			self.publish = publish
 			self.limits = limits
 			self.upload = upload
 			self.describe = describe
+			self.suggest = suggest
 		}
 
 		public static func live(_ client: MastodonClient) -> Services {
@@ -39,7 +43,15 @@ public final class ComposeModel {
 				publish: { try await client.publish($0, idempotencyKey: $1) },
 				limits: { try await client.instanceInfo() },
 				upload: { try await client.uploadMedia($0, description: $1).id },
-				describe: { try await client.describeMedia(id: $0, description: $1) }
+				describe: { try await client.describeMedia(id: $0, description: $1) },
+				suggest: { kind, query in
+					switch kind {
+					case .mention:
+						try await client.searchAccounts(query, resolve: false, limit: 5).map { ComposeSuggestion(account: $0) }
+					case .hashtag:
+						try await client.search(query, kind: .hashtags, resolve: false, limit: 5).hashtags.map { ComposeSuggestion(tag: $0) }
+					}
+				}
 			)
 		}
 	}
@@ -222,6 +234,57 @@ public final class ComposeModel {
 		}
 		progress = nil
 		return ids
+	}
+
+	// MARK: Suggestions
+
+	/// People or hashtags for the @mention or #hashtag at the cursor.
+	public private(set) var suggestions: [ComposeSuggestion] = []
+	/// What the suggestions are for.
+	public private(set) var suggestionToken: ComposeToken?
+	/// How long typing has to pause before looking anything up.
+	@ObservationIgnored var suggestionDelay: Duration = .milliseconds(300)
+	@ObservationIgnored private var suggestionTask: Task<Void, Never>?
+
+	/// Call when the text or the cursor (a character offset) changes.
+	public func cursorMoved(to cursor: Int) {
+		let token = ComposeToken.at(cursor, in: text)
+		guard token?.kind != suggestionToken?.kind || token?.query != suggestionToken?.query else {
+			suggestionToken = token
+			return
+		}
+		suggestionToken = token
+		suggestionTask?.cancel()
+		guard let token else {
+			suggestions = []
+			return
+		}
+		let services = services
+		let delay = suggestionDelay
+		suggestionTask = Task { [weak self] in
+			try? await Task.sleep(for: delay)
+			guard !Task.isCancelled else { return }
+			let found = (try? await services.suggest(token.kind, token.query)) ?? []
+			guard !Task.isCancelled, let self, self.suggestionToken?.query == token.query else { return }
+			self.suggestions = found
+		}
+	}
+
+	/// Puts the suggestion in place of the word being typed, followed by a
+	/// space. Answers where the cursor goes: right after it.
+	@discardableResult
+	public func accept(_ suggestion: ComposeSuggestion) -> Int? {
+		guard let token = suggestionToken else { return nil }
+		var characters = Array(text)
+		guard token.end <= characters.count else { return nil }
+		let spaceFollows = token.end < characters.count && characters[token.end].isWhitespace
+		let inserted = Array(suggestion.insertion + (spaceFollows ? "" : " "))
+		characters.replaceSubrange(token.start..<token.end, with: inserted)
+		text = String(characters)
+		suggestionTask?.cancel()
+		suggestions = []
+		suggestionToken = nil
+		return token.start + suggestion.insertion.count + 1
 	}
 
 	/// Publishes it. Returns the post on success; on failure `phase` says why.
