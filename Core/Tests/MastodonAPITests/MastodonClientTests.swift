@@ -562,4 +562,11 @@ private final class Rejections: @unchecked Sendable {
 		#expect(fields.contains { $0 == ("quoted_status_id", "42") })
 		#expect(!NewPost(text: "Look").formFields.contains { $0.0 == "quoted_status_id" })
 	}
+
+	@Test func sendsAPoll() {
+		let fields = NewPost(text: "Which?", poll: NewPoll(options: ["Tea", "Coffee"], expiresIn: 3600, multiple: false)).formFields
+		#expect(fields.filter { $0.0 == "poll[options][]" }.map(\.1) == ["Tea", "Coffee"])
+		#expect(fields.contains { $0 == ("poll[expires_in]", "3600") })
+		#expect(fields.contains { $0 == ("poll[multiple]", "false") })
+	}
 }

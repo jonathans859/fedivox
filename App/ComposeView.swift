@@ -100,6 +100,13 @@ struct ComposeView: View {
 						}
 						.disabled(!model.canAddAttachment)
 					}
+					if model.poll == nil {
+						Button("Add poll") { model.addPoll() }
+							.disabled(!model.canAddPoll)
+					}
+				}
+				if let poll = model.poll {
+					pollSection(poll)
 				}
 				Section {
 					Picker("Visibility", selection: $model.visibility) {
@@ -185,6 +192,60 @@ struct ComposeView: View {
 
 	/// A picture: its heading, its description, and buttons to move or
 	/// remove it.
+	/// The options, then whether several can be chosen and how long it runs.
+	private func pollSection(_ poll: PollDraft) -> some View {
+		Section {
+			Text("Poll")
+				.font(.headline)
+				.accessibilityAddTraits(.isHeader)
+			ForEach(poll.options.indices, id: \.self) { index in
+				HStack {
+					TextField("Option \(index + 1)", text: Binding(
+						get: { model.poll?.options.indices.contains(index) == true ? model.poll?.options[index] ?? "" : "" },
+						set: { text in
+							if model.poll?.options.indices.contains(index) == true {
+								model.poll?.options[index] = text
+							}
+						}
+					))
+					.accessibilityActions {
+						if poll.options.count > 2 {
+							Button("Remove option") { model.removePollOption(at: index) }
+						}
+					}
+					if poll.options.count > 2 {
+						Button {
+							model.removePollOption(at: index)
+						} label: {
+							Image(systemName: "minus.circle")
+								.frame(minWidth: 44, minHeight: 44)
+						}
+						.buttonStyle(.borderless)
+						// VoiceOver has the same as an action on the field.
+						.accessibilityHidden(true)
+					}
+				}
+			}
+			Button("Add option") { model.addPollOption() }
+				.disabled(!model.canAddPollOption)
+			Toggle("Allow choosing several", isOn: Binding(
+				get: { model.poll?.multiple ?? false },
+				set: { model.poll?.multiple = $0 }
+			))
+			Picker("Ends after", selection: Binding(
+				get: { model.poll?.duration ?? poll.duration },
+				set: { model.poll?.duration = $0 }
+			)) {
+				ForEach(model.pollDurations) { duration in
+					Text(duration.name).tag(duration)
+				}
+			}
+			.pickerStyle(.menu)
+			Button("Remove poll") { model.poll = nil }
+				.foregroundStyle(Color.destructive)
+		}
+	}
+
 	private var placeholder: String {
 		if model.replyTo != nil {
 			return "Your reply"

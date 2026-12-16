@@ -91,6 +91,12 @@ public final class ComposeModel {
 	public private(set) var maxAttachments = 4
 	/// How long a picture's description may be.
 	public private(set) var descriptionLimit = 1500
+	/// A poll to post with it, or nil.
+	public var poll: PollDraft?
+	public private(set) var maxPollOptions = 4
+	public private(set) var maxPollOptionCharacters = 50
+	/// How long a poll can run, as the server allows.
+	public private(set) var pollDurations = PollDraft.durations
 	/// "Uploading picture 1 of 2." while sending.
 	public private(set) var progress: String?
 	private var nextAttachmentID = 0
@@ -178,11 +184,26 @@ public final class ComposeModel {
 		for (index, attachment) in attachments.enumerated() where attachment.description.count > descriptionLimit {
 			return "The description of picture \(index + 1) is \((attachment.description.count - descriptionLimit).formatted()) characters too long."
 		}
+		if let poll {
+			if !attachments.isEmpty {
+				return "A post can't have both pictures and a poll."
+			}
+			let options = poll.options.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+			if options.contains(where: \.isEmpty) {
+				return "Every poll option needs some text."
+			}
+			for (index, option) in options.enumerated() where option.count > maxPollOptionCharacters {
+				return "Option \(index + 1) is \((option.count - maxPollOptionCharacters).formatted()) characters too long."
+			}
+			if Set(options.map { $0.lowercased() }).count < options.count {
+				return "Two poll options are the same."
+			}
+		}
 		return nil
 	}
 
 	public var canAddAttachment: Bool {
-		attachments.count < maxAttachments && phase != .sending
+		attachments.count < maxAttachments && phase != .sending && poll == nil
 	}
 
 	/// How many more pictures fit.
@@ -228,6 +249,47 @@ public final class ComposeModel {
 		if let limit = configuration.mediaAttachments?.descriptionLimit, limit > 0 {
 			descriptionLimit = limit
 		}
+		if let polls = configuration.polls {
+			if let options = polls.maxOptions, options >= 2 {
+				maxPollOptions = options
+			}
+			if let characters = polls.maxCharactersPerOption, characters > 0 {
+				maxPollOptionCharacters = characters
+			}
+			let shortest = polls.minExpiration ?? 0
+			let longest = polls.maxExpiration ?? Int.max
+			let allowed = PollDraft.durations.filter { $0.seconds >= shortest && $0.seconds <= longest }
+			if !allowed.isEmpty {
+				pollDurations = allowed
+			}
+		}
+	}
+
+	// MARK: Poll
+
+	public var canAddPoll: Bool {
+		poll == nil && attachments.isEmpty && phase != .sending
+	}
+
+	/// Two empty options, open for a day (or the nearest the server allows).
+	public func addPoll() {
+		guard canAddPoll else { return }
+		let day = pollDurations.first { $0.seconds >= 86_400 } ?? pollDurations.last ?? PollDraft.durations[5]
+		poll = PollDraft(options: ["", ""], duration: day, multiple: false)
+	}
+
+	public var canAddPollOption: Bool {
+		(poll?.options.count ?? maxPollOptions) < maxPollOptions
+	}
+
+	public func addPollOption() {
+		guard canAddPollOption else { return }
+		poll?.options.append("")
+	}
+
+	public func removePollOption(at index: Int) {
+		guard let options = poll?.options, options.count > 2, options.indices.contains(index) else { return }
+		poll?.options.remove(at: index)
 	}
 
 	/// Uploads what isn't uploaded yet, and descriptions changed since.
@@ -320,7 +382,14 @@ public final class ComposeModel {
 				spoilerText: hasContentWarning ? contentWarning : "",
 				language: language,
 				mediaIDs: mediaIDs,
-				quotedStatusID: quoting?.id
+				quotedStatusID: quoting?.id,
+				poll: poll.map {
+					NewPoll(
+						options: $0.options.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) },
+						expiresIn: $0.duration.seconds,
+						multiple: $0.multiple
+					)
+				}
 			)
 			let status = try await services.publish(post, idempotencyKey)
 			phase = .sent(status)

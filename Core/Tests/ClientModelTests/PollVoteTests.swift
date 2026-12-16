@@ -1,5 +1,6 @@
 import Foundation
 import MastodonAPI
+import Synchronization
 import TestFixtures
 import Testing
 @testable import ClientModel
@@ -65,5 +66,67 @@ import Testing
 		#expect(message?.hasPrefix("Your vote didn't count.") == true)
 		#expect(model.canVote)
 		#expect(await model.vote([]) == "Choose an option first.")
+	}
+}
+
+@MainActor
+@Suite struct PollDraftTests {
+	private func model(onPublish: @escaping @Sendable (NewPost) -> Void = { _ in }) -> ComposeModel {
+		ComposeModel(ownAcct: "me", services: ComposeModel.Services(
+			publish: { post, _ in
+				onPublish(post)
+				throw MastodonError.offline
+			},
+			limits: { throw MastodonError.offline }
+		))
+	}
+
+	@Test func startsWithTwoOptionsForADay() {
+		let model = model()
+		model.addPoll()
+		#expect(model.poll?.options == ["", ""])
+		#expect(model.poll?.duration.seconds == 86_400)
+		#expect(!model.canAddAttachment)
+	}
+
+	@Test func addsAndRemovesOptionsWithinLimits() {
+		let model = model()
+		model.addPoll()
+		model.addPollOption()
+		model.addPollOption()
+		#expect(model.poll?.options.count == 4)
+		#expect(!model.canAddPollOption)
+		model.addPollOption()
+		#expect(model.poll?.options.count == 4)
+		model.removePollOption(at: 0)
+		model.removePollOption(at: 0)
+		model.removePollOption(at: 0)
+		#expect(model.poll?.options.count == 2)
+	}
+
+	@Test func saysWhatIsWrongWithIt() {
+		let model = model()
+		model.text = "Which?"
+		model.addPoll()
+		#expect(model.invalidReason == "Every poll option needs some text.")
+		model.poll?.options = ["Tea", "tea"]
+		#expect(model.invalidReason == "Two poll options are the same.")
+		model.poll?.options = ["Tea", String(repeating: "x", count: 53)]
+		#expect(model.invalidReason == "Option 2 is 3 characters too long.")
+		model.poll?.options = ["Tea", "Coffee"]
+		#expect(model.invalidReason == nil)
+		#expect(model.canSend)
+	}
+
+	@Test func sendsThePoll() async {
+		let sent = Mutex<NewPost?>(nil)
+		let model = model { post in sent.withLock { $0 = post } }
+		model.text = "Which?"
+		model.addPoll()
+		model.poll?.options = [" Tea ", "Coffee"]
+		model.poll?.multiple = true
+		_ = await model.send()
+		let poll = sent.withLock { $0 }?.poll
+		#expect(poll == NewPoll(options: ["Tea", "Coffee"], expiresIn: 86_400, multiple: true))
 	}
 }
