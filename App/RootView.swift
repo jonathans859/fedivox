@@ -33,6 +33,7 @@ struct RootView: View {
 		.environment(\.isOnline, services.isOnline)
 		.environment(\.signedInAccountID, services.accounts.current?.accountID)
 		.environment(\.feedback, services.feedback)
+		.environment(services.appearance)
 		.environment(\.compose, services.accounts.current == nil ? nil : ComposeAction { composing = $0 })
 		.sheet(item: $composing) { request in
 			if let account = services.accounts.current {
@@ -94,6 +95,7 @@ private struct MainTabs: View {
 				.environment(\.selectTab, SelectTabAction { select($0) })
 				.environment(live)
 				.environment(\.feedback, services.feedback)
+				.environment(services.appearance)
 			)
 		}
 		// The navigation bars reach under the status bar, as in any app.
@@ -230,7 +232,7 @@ private struct TabRoot: View {
 			ProfileView(target: ProfileTarget(id: account.accountID, acct: account.username, account: nil), client: client)
 				.navigationBarTitleDisplayMode(.inline)
 		case .settings:
-			SettingsView(settings: services.settings, versionDescription: services.versionDescription, account: account, push: services.push(for: account), sounds: services.notificationSounds) {
+			SettingsView(settings: services.settings, appearance: services.appearance, versionDescription: services.versionDescription, account: account, push: services.push(for: account), sounds: services.notificationSounds) {
 				try? await services.signOut(account)
 			}
 		default:

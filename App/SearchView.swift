@@ -6,6 +6,7 @@ import SwiftUI
 /// submitted, then says what it found. A full handle or a post's address
 /// finds them on their own server too.
 struct SearchView: View {
+	@Environment(PostAppearance.self) private var appearance: PostAppearance?
 	@State private var model: SearchModel
 	@State private var route: Route?
 	private let client: MastodonClient
@@ -72,12 +73,12 @@ struct SearchView: View {
 					} label: {
 						PersonRow(
 							account: account,
-							name: AccountListModel.name(for: account, settings: .default),
+							name: AccountListModel.name(for: account, settings: appearance?.text ?? .default),
 							handle: account.acct
 						)
 					}
 					.accessibilityElement(children: .ignore)
-					.accessibilityLabel(model.label(for: account, settings: .default))
+					.accessibilityLabel(model.label(for: account, settings: appearance?.text ?? .default))
 					.accessibilityAddTraits(.isButton)
 					.onAppear { loadMoreIfLast(account.id, in: model.accounts.map(\.id)) }
 				}
@@ -111,8 +112,8 @@ struct SearchView: View {
 				ForEach(model.statuses, id: \.id) { status in
 					StatusRow(
 						status: status,
-						label: model.label(for: status, templates: .default, settings: .default),
-						summary: model.summary(for: status, settings: .default),
+						label: model.label(for: status, templates: appearance?.templates ?? .default, settings: appearance?.text ?? .default),
+						summary: model.summary(for: status, settings: appearance?.text ?? .default),
 						navigate: { route = $0 }
 					)
 					.onAppear { loadMoreIfLast(status.id, in: model.statuses.map(\.id)) }

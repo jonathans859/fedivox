@@ -8,8 +8,11 @@ import UIKit
 /// time, the counts and the buttons. For VoiceOver each part is its own
 /// element, in reading order. The thread has its own screen (`ThreadView`).
 struct PostDetailView: View {
+	@Environment(PostAppearance.self) private var appearance: PostAppearance?
 	@State private var model: PostDetailModel
-	@State private var revealed: Bool
+	/// Shown or hidden by the person; until then, as the content warning
+	/// setting says.
+	@State private var revealChoice: Bool?
 	/// The screen opened from here: a profile, a list, another post.
 	@State private var route: Route?
 	/// Pictures full screen.
@@ -29,13 +32,16 @@ struct PostDetailView: View {
 	init(status: Status, client: MastodonClient, offersThread: Bool = true) {
 		let model = PostDetailModel(status: status, client: client)
 		_model = State(initialValue: model)
-		_revealed = State(initialValue: !model.detail(settings: .default).startsHidden)
 		self.client = client
 		self.offersThread = offersThread
 	}
 
+	private var revealed: Bool {
+		revealChoice ?? !model.detail(settings: appearance?.text ?? .default).startsHidden
+	}
+
 	var body: some View {
-		let detail = model.detail(settings: .default, interactions: interactions)
+		let detail = model.detail(settings: appearance?.text ?? .default, interactions: interactions)
 		ScrollView {
 			post(detail)
 				.padding()
@@ -145,7 +151,7 @@ struct PostDetailView: View {
 	/// value says which, and VoiceOver speaks its change by itself.
 	private func contentWarning(_ warning: String) -> some View {
 		Button {
-			revealed.toggle()
+			revealChoice = !revealed
 		} label: {
 			VStack(alignment: .leading, spacing: 6) {
 				Label(warning, systemImage: "exclamationmark.triangle")

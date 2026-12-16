@@ -32,13 +32,14 @@ struct NotificationsView: View {
 
 /// Notifications, or only mentions, as a list.
 struct NotificationList: View {
+	@Environment(PostAppearance.self) private var appearance: PostAppearance?
 	let timeline: NotificationTimeline
 	let client: MastodonClient
 
 	var body: some View {
 		TimelineList(timeline: timeline, client: client, emptyImage: "bell") { notification, navigate in
-			let label = timeline.label(for: notification, templates: .default, settings: .default)
-			let summary = timeline.summary(for: notification, settings: .default)
+			let label = timeline.label(for: notification, templates: appearance?.templates ?? .default, settings: appearance?.text ?? .default)
+			let summary = timeline.summary(for: notification, settings: appearance?.text ?? .default)
 			if let status = notification.status, let post = summary.post {
 				// About a post: the post's row, with who did what above it,
 				// and their profile first among the people.

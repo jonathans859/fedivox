@@ -7,6 +7,7 @@ import SwiftUI
 /// whole list is shown at once, already at the post, with VoiceOver on it.
 /// Activating any post opens its details.
 struct ThreadView: View {
+	@Environment(PostAppearance.self) private var appearance: PostAppearance?
 	@State private var model: PostDetailModel
 	@State private var route: Route?
 	@State private var threadLoaded = false
@@ -89,8 +90,8 @@ struct ThreadView: View {
 	private func row(_ entry: Entry) -> some View {
 		let row = StatusRow(
 			status: entry.status,
-			label: model.label(for: entry.status, templates: .default, settings: .default),
-			summary: model.summary(for: entry.status, settings: .default),
+			label: model.label(for: entry.status, templates: appearance?.templates ?? .default, settings: appearance?.text ?? .default),
+			summary: model.summary(for: entry.status, settings: appearance?.text ?? .default),
 			inThread: true,
 			isCurrent: entry.isCurrent
 		) {

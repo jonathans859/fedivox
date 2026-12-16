@@ -9,6 +9,7 @@ import UIKit
 /// it opens the thread, or in a thread the post's details. It isn't a
 /// button, so VoiceOver doesn't add "button" to every post.
 struct StatusRow: View {
+	@Environment(PostAppearance.self) private var appearance: PostAppearance?
 	let status: Status
 	let label: String
 	let summary: PostSummary
@@ -298,7 +299,7 @@ struct StatusRow: View {
 	}
 
 	private var people: [PersonChoice] {
-		PersonChoice.people(in: status, notification: notification, settings: .default)
+		PersonChoice.people(in: status, notification: notification, settings: appearance?.text ?? .default)
 	}
 
 	/// Straight to the profile when the post involves one person, otherwise

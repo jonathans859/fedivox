@@ -7,6 +7,7 @@ import UIKit
 /// stays short.
 struct SettingsView: View {
 	@Bindable var settings: AppSettings
+	let appearance: PostAppearance
 	let versionDescription: String
 	let account: SignedInAccount
 	let push: PushModel
@@ -19,6 +20,11 @@ struct SettingsView: View {
 				GeneralSettingsView(settings: settings)
 			} label: {
 				Label("General", systemImage: "gearshape")
+			}
+			NavigationLink {
+				AppearanceSettingsView(appearance: appearance)
+			} label: {
+				Label("Appearance", systemImage: "textformat")
 			}
 			NavigationLink {
 				NotificationSettingsView(push: push)

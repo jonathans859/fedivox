@@ -6,6 +6,7 @@ import SwiftUI
 /// handle, bio with its links in place, fields (a link is a link), counts,
 /// featured hashtags, then their posts.
 struct ProfileView: View {
+	@Environment(PostAppearance.self) private var appearance: PostAppearance?
 	@State private var model: ProfileModel
 	/// The screen opened from here: a post, another profile.
 	@State private var route: Route?
@@ -181,7 +182,7 @@ struct ProfileView: View {
 			relationship = nil
 			return
 		}
-		let loaded = RelationshipModel(account: account, settings: .default, client: client)
+		let loaded = RelationshipModel(account: account, settings: appearance?.text ?? .default, client: client)
 		await loaded.load()
 		relationship = loaded
 	}
@@ -438,6 +439,7 @@ private struct RelationshipControls: View {
 
 /// Someone's posts, page by page.
 private struct PostsList: View {
+	@Environment(PostAppearance.self) private var appearance: PostAppearance?
 	let posts: TimelineModel
 	let navigate: (Route) -> Void
 
@@ -463,8 +465,8 @@ private struct PostsList: View {
 			ForEach(posts.statuses, id: \.id) { status in
 				StatusRow(
 					status: status,
-					label: posts.label(for: status, templates: .default, settings: .default),
-					summary: posts.summary(for: status, settings: .default),
+					label: posts.label(for: status, templates: appearance?.templates ?? .default, settings: appearance?.text ?? .default),
+					summary: posts.summary(for: status, settings: appearance?.text ?? .default),
 					navigate: navigate
 				)
 				.padding(.horizontal)

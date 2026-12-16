@@ -51,6 +51,52 @@ public struct TemplateLayout: Sendable, Hashable, Codable {
 	}
 }
 
+extension TemplateLayout {
+	/// The layout written in the template language, as a start for writing
+	/// one by hand. Fields with text around them become `{% if %}` blocks;
+	/// separators become plain punctuation, which written templates don't
+	/// drop when a field around them is empty.
+	public var source: String {
+		var text = ""
+		for part in parts {
+			switch part.kind {
+			case .separator(let separator):
+				text += separator.written
+			case .text(let words):
+				text += words
+			case .field(let name, let before, let after):
+				let before = before.trimmingCharacters(in: .whitespaces)
+				let after = after.trimmingCharacters(in: .whitespaces)
+				if before.isEmpty, after.isEmpty {
+					text += "{{ \(name) }}"
+				} else {
+					var inner = before.isEmpty ? "" : before + " "
+					inner += "{{ \(name) }}"
+					if !after.isEmpty {
+						let attaches = after.unicodeScalars.first.map { CharacterSet.punctuationCharacters.contains($0) } ?? false
+						inner += attaches ? after : " " + after
+					}
+					text += "{% if \(name) %}\(inner){% endif %}"
+				}
+			}
+		}
+		return text
+	}
+}
+
+extension Separator {
+	/// How it's written in the template language.
+	var written: String {
+		switch self {
+		case .space: " "
+		case .comma: ", "
+		case .colon: ": "
+		case .fullStop: ". "
+		case .newLine: "\n"
+		}
+	}
+}
+
 /// One piece of a layout.
 public struct TemplatePart: Sendable, Hashable, Codable, Identifiable {
 	public enum Kind: Sendable, Hashable, Codable {

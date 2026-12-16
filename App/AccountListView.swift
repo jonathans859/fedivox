@@ -5,6 +5,7 @@ import SwiftUI
 /// A list of people, like who boosted or favourited a post. Each opens their
 /// profile.
 struct AccountListView: View {
+	@Environment(PostAppearance.self) private var appearance: PostAppearance?
 	let title: String
 	@State private var model: AccountListModel
 	@State private var route: Route?
@@ -56,12 +57,12 @@ struct AccountListView: View {
 				} label: {
 					PersonRow(
 						account: account,
-						name: AccountListModel.name(for: account, settings: .default),
+						name: AccountListModel.name(for: account, settings: appearance?.text ?? .default),
 						handle: model.target(for: account).acct
 					)
 				}
 				.accessibilityElement(children: .ignore)
-				.accessibilityLabel(model.label(for: account, settings: .default))
+				.accessibilityLabel(model.label(for: account, settings: appearance?.text ?? .default))
 				.accessibilityAddTraits(.isButton)
 				.onAppear {
 					if account.id == model.accounts.last?.id {

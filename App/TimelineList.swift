@@ -245,6 +245,7 @@ extension EnvironmentValues {
 
 /// A timeline of posts: Home, a list, a hashtag, bookmarks.
 struct StatusTimelineView: View {
+	@Environment(PostAppearance.self) private var appearance: PostAppearance?
 	let timeline: TimelineModel
 	let client: MastodonClient
 
@@ -252,8 +253,8 @@ struct StatusTimelineView: View {
 		TimelineList(timeline: timeline, client: client) { status, navigate in
 			StatusRow(
 				status: status,
-				label: timeline.label(for: status, templates: .default, settings: .default),
-				summary: timeline.summary(for: status, settings: .default),
+				label: timeline.label(for: status, templates: appearance?.templates ?? .default, settings: appearance?.text ?? .default),
+				summary: timeline.summary(for: status, settings: appearance?.text ?? .default),
 				navigate: navigate
 			)
 		}

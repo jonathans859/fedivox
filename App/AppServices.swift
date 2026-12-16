@@ -13,6 +13,8 @@ import WebPush
 final class AppServices {
 	let accounts: AccountStore
 	let settings: AppSettings
+	/// How posts read: the text options and templates.
+	let appearance = PostAppearance()
 	/// The sounds and vibrations for the person's own actions.
 	@ObservationIgnored let feedback: Feedback
 	let signIn: SignInModel
