@@ -113,7 +113,7 @@ them, then write our own code, wording, templates and sounds. Nothing is copied.
 - [x] Afterwards: create the skill `mastodon-push-relay`
 
 ### M9 – Feature parity extras
-- [ ] Lists, filters (server + local), search, polls, scheduled posts, profile editing, follow management, message requests, user aliases
+- [x] Lists, filters (server + local), search, polls, scheduled posts, profile editing, follow management, message requests, user aliases
 
 ### M10 – App Store
 - [ ] Final icon, privacy manifest, App Privacy, screenshots, review notes (test account on an instance)
