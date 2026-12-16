@@ -26,6 +26,8 @@ final class AppServices {
 	@ObservationIgnored private var layouts: [String: TimelineLayout] = [:]
 	@ObservationIgnored private var pushModels: [String: PushModel] = [:]
 	@ObservationIgnored let pushRegistrar = PushRegistrar()
+	/// The sound per kind of push notification, shared by every login.
+	@ObservationIgnored let notificationSounds = NotificationSounds()
 	/// A tab to open, set when a notification is opened.
 	var pendingTab: String?
 

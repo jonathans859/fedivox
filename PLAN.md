@@ -108,7 +108,8 @@ them, then write our own code, wording, templates and sounds. Nothing is copied.
 - [x] Relay: our own, `jonathans859/webpush-apns-relay` (Go, standard library only, private image on ghcr.io), running at `push.jonathan859.com` (decided 2026-12-16). Mastodon's `webpush-apn-relay` serves one app per deployment and has no licence. Endpoint: `/relay-to/<bundle id>/<production|development>/<device token>/<subscription id>`, bundle ids on an allowed list
 - [x] Notification Service Extension: decrypt Web Push on the device (RFC 8291 `aes128gcm`, and the older `aesgcm` draft), keys in the shared Keychain. Decryption lives in Core's `WebPush` module; swift-crypto is a Linux-only dependency so CI tests it (decided 2026-12-16)
 - [x] Actionable notifications: reply, favourite and boost on posts, follow back, accept or decline follow requests. Each asks for Face ID on a locked phone; a failure comes back as a notification
-- [ ] Afterwards: create the skill `mastodon-push-relay`
+- [x] A sound per kind of notification, picked by ear in Settings: Kenney's Interface Sounds (CC0), since another app's sounds can't be shipped (decided 2026-12-16). The choices live in the shared Keychain group, so the extension reads them without an App Group
+- [x] Afterwards: create the skill `mastodon-push-relay`
 
 ### M9 – Feature parity extras
 - [ ] Lists, filters (server + local), search, polls, scheduled posts, profile editing, follow management, message requests, user aliases

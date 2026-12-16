@@ -34,7 +34,9 @@ targets:
         excludes:
           - Info.plist
           - "*.entitlements"
-      # The Keychain the notification extension shares.
+      # What the notification extension shares: the Keychain code and the
+      # notification sounds (a sound must be in the app; the extension gets a
+      # copy too).
       - path: Shared
       # Sample data for the demo mode UI tests run in (App/Demo). The same
       # anonymised captures the Core tests use; left out of release builds.

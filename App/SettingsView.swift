@@ -9,6 +9,7 @@ struct SettingsView: View {
 	let versionDescription: String
 	let account: SignedInAccount
 	let push: PushModel
+	let sounds: NotificationSounds
 	let signOut: () async -> Void
 	@State private var confirmingSignOut = false
 	@Environment(\.openURL) private var openURL
@@ -48,6 +49,9 @@ struct SettingsView: View {
 						}
 					}
 					.pickerStyle(.menu)
+					NavigationLink("Sounds") {
+						NotificationSoundsView(sounds: sounds)
+					}
 					ForEach(PushModel.kinds, id: \.self) { kind in
 						Toggle(PushModel.title(for: kind), isOn: Binding(
 							get: { push.alerts.contains(kind) },

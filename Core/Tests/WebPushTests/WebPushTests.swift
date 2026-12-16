@@ -111,3 +111,31 @@ private func exampleKeys() throws -> WebPushKeys {
 }
 
 #endif
+
+@Suite struct PushSoundTests {
+	@Test func eachKindHasItsOwnDefault() {
+		let choices = PushSoundChoices()
+		let sounds = ["mention", "favourite", "reblog", "follow"].map { choices.sound(for: $0).id }
+		#expect(Set(sounds).count == sounds.count)
+		#expect(choices.sound(for: "admin.sign_up") == .system)
+	}
+
+	@Test func aChoiceWinsAndSurvivesSaving() throws {
+		var choices = PushSoundChoices()
+		choices.set(.silent, for: "favourite")
+		let decoded = try JSONDecoder().decode(PushSoundChoices.self, from: JSONEncoder().encode(choices))
+		#expect(decoded.sound(for: "favourite") == .silent)
+		#expect(decoded.sound(for: "favourite").fileName == nil)
+	}
+
+	@Test func aRemovedSoundFallsBackToTheSystemOne() {
+		let choices = PushSoundChoices(byKind: ["mention": "gone"])
+		#expect(choices.sound(for: "mention") == .system)
+	}
+
+	@Test func everyDefaultIsABundledSound() {
+		for id in PushSoundChoices.defaults.values {
+			#expect(PushSound.bundled.contains { $0.id == id }, "\(id)")
+		}
+	}
+}

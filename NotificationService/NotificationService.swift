@@ -22,6 +22,7 @@ final class NotificationService: UNNotificationServiceExtension {
 			// The actions it offers: reply, favourite and boost for posts,
 			// follow back, accept or decline (registered by the app).
 			content.categoryIdentifier = message.category ?? ""
+			content.sound = Self.sound(for: message.notificationType)
 			content.userInfo = [
 				"notification_id": message.notificationID,
 				"notification_type": message.notificationType,
@@ -37,6 +38,18 @@ final class NotificationService: UNNotificationServiceExtension {
 			contentHandler(fallback)
 		}
 		contentHandler = nil
+	}
+
+	/// The sound picked for this kind in Settings.
+	private static func sound(for kind: String) -> UNNotificationSound? {
+		let sound = PushKeychain.soundChoices().sound(for: kind)
+		if sound == .silent {
+			return nil
+		}
+		guard let file = sound.fileName else {
+			return .default
+		}
+		return UNNotificationSound(named: UNNotificationSoundName(file))
 	}
 
 	private func decrypt(_ push: RelayedPush) -> MastodonPush? {

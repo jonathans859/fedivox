@@ -42,7 +42,35 @@ enum PushKeychain {
 		SecItemDelete(baseQuery(for: id) as CFDictionary)
 	}
 
-	private static func baseQuery(for id: String) -> [String: Any] {
+	/// The sound per kind of notification. Not a secret, but the Keychain
+	/// group is the one place the extension and the app both read.
+	static func soundChoices() -> PushSoundChoices {
+		var query = baseQuery(for: soundsAccount, service: settingsService)
+		query[kSecReturnData as String] = true
+		query[kSecMatchLimit as String] = kSecMatchLimitOne
+		var result: CFTypeRef?
+		guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else {
+			return PushSoundChoices()
+		}
+		return (try? JSONDecoder().decode(PushSoundChoices.self, from: data)) ?? PushSoundChoices()
+	}
+
+	static func save(_ choices: PushSoundChoices) throws {
+		let query = baseQuery(for: soundsAccount, service: settingsService)
+		SecItemDelete(query as CFDictionary)
+		var item = query
+		item[kSecValueData as String] = try JSONEncoder().encode(choices)
+		item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+		let status = SecItemAdd(item as CFDictionary, nil)
+		guard status == errSecSuccess else {
+			throw KeychainFailure(status: status)
+		}
+	}
+
+	private static let settingsService = "push-settings"
+	private static let soundsAccount = "sounds"
+
+	private static func baseQuery(for id: String, service: String = service) -> [String: Any] {
 		var query: [String: Any] = [
 			kSecClass as String: kSecClassGenericPassword,
 			kSecAttrService as String: service,
