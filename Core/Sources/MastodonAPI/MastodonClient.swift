@@ -51,6 +51,12 @@ public struct MastodonClient: Sendable {
 		return try await page(url(for: "/api/v1/notifications", query: query))
 	}
 
+	/// Votes in a poll: indexes into its options. Answers with the poll,
+	/// results included.
+	public func vote(inPoll id: String, choices: [Int]) async throws -> Poll {
+		try await postForm("/api/v1/polls/\(Self.pathComponent(id))/votes", fields: choices.map { ("choices[]", String($0)) })
+	}
+
 	/// Private conversations, newest first. Pages only through the Link
 	/// header: the ids behind it aren't post ids.
 	public func conversations(limit: Int? = nil) async throws -> Page<Conversation> {

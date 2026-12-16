@@ -220,6 +220,7 @@ public final class PostDetailModel {
 	private let loadContext: @Sendable (String) async throws -> StatusContext
 	private let loadStatus: @Sendable (String) async throws -> Status
 	private let loadOriginal: (@Sendable () async throws -> Status)?
+	private let castVote: (@Sendable (_ pollID: String, _ choices: [Int]) async throws -> Poll)?
 	private let clock: @Sendable () -> Date
 
 	/// - Parameter loadOriginal: Reads the post from its own server, which
@@ -229,12 +230,14 @@ public final class PostDetailModel {
 		loadContext: @escaping @Sendable (String) async throws -> StatusContext,
 		loadStatus: @escaping @Sendable (String) async throws -> Status,
 		loadOriginal: (@Sendable () async throws -> Status)? = nil,
+		vote: (@Sendable (_ pollID: String, _ choices: [Int]) async throws -> Poll)? = nil,
 		clock: @escaping @Sendable () -> Date = { Date() }
 	) {
 		self.status = status
 		self.loadContext = loadContext
 		self.loadStatus = loadStatus
 		self.loadOriginal = loadOriginal
+		self.castVote = vote
 		self.clock = clock
 		now = clock()
 		// A post that's no reply and has no replies has no thread to load.
@@ -252,8 +255,39 @@ public final class PostDetailModel {
 			status: status,
 			loadContext: { try await client.context(ofStatus: $0) },
 			loadStatus: { try await client.status(id: $0) },
-			loadOriginal: loadOriginal
+			loadOriginal: loadOriginal,
+			vote: { try await client.vote(inPoll: $0, choices: $1) }
 		)
+	}
+
+	/// Whether you can still vote in the post's poll.
+	public var canVote: Bool {
+		guard castVote != nil, let poll = status.displayed.poll else { return false }
+		return !poll.expired && poll.voted != true && (poll.expiresAt.map { $0 > clock() } ?? true)
+	}
+
+	/// Votes in the post's poll. Answers why it failed, as a sentence, or
+	/// nil when the vote is in and the results are showing.
+	public func vote(_ choices: [Int]) async -> String? {
+		guard let castVote, let poll = status.displayed.poll, !choices.isEmpty else {
+			return "Choose an option first."
+		}
+		do {
+			let updated = try await castVote(poll.id, choices)
+			if let boosted = status.reblog?.value {
+				var post = boosted
+				post.poll = updated
+				status.reblog = Indirect(post)
+			} else {
+				status.poll = updated
+			}
+			now = clock()
+			return nil
+		} catch let error as MastodonError {
+			return "Your vote didn't count. \(error.message)"
+		} catch {
+			return "Your vote didn't count. Try again."
+		}
 	}
 
 	/// "2 replies", or "2 replies and 3 replies to them" when the thread goes

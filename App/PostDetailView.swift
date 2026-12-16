@@ -12,6 +12,9 @@ struct PostDetailView: View {
 	@State private var revealed: Bool
 	/// The screen opened from here: a profile, a list, another post.
 	@State private var route: Route?
+	/// The poll options chosen, before voting.
+	@State private var chosen: Set<Int> = []
+	@State private var voting = false
 	private let client: MastodonClient
 	/// False when opened from the post's own thread.
 	private let offersThread: Bool
@@ -191,7 +194,72 @@ struct PostDetailView: View {
 		}
 	}
 
+	@ViewBuilder
 	private func pollBox(_ poll: PostDetail.PollResults) -> some View {
+		if model.canVote, let open = model.status.displayed.poll {
+			ballot(open, summary: poll.summary)
+		} else {
+			results(poll)
+		}
+	}
+
+	/// The options to choose from, then Vote.
+	private func ballot(_ poll: Poll, summary: String) -> some View {
+		VStack(alignment: .leading, spacing: 10) {
+			ForEach(Array(poll.options.enumerated()), id: \.offset) { index, option in
+				let isChosen = chosen.contains(index)
+				Button {
+					if poll.multiple {
+						if isChosen { chosen.remove(index) } else { chosen.insert(index) }
+					} else {
+						chosen = [index]
+					}
+				} label: {
+					HStack {
+						Image(systemName: poll.multiple ? (isChosen ? "checkmark.square.fill" : "square") : (isChosen ? "largecircle.fill.circle" : "circle"))
+							.foregroundStyle(Color.accentColor)
+						Text(option.title)
+							.foregroundStyle(.primary)
+						Spacer(minLength: 0)
+					}
+					.frame(minHeight: 44)
+					.contentShape(Rectangle())
+				}
+				.buttonStyle(.plain)
+				.accessibilityElement(children: .ignore)
+				.accessibilityLabel(option.title)
+				.accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
+			}
+			Text(summary)
+				.font(.footnote)
+				.foregroundStyle(Color.subtle)
+			Button(voting ? "Voting…" : "Vote") {
+				vote()
+			}
+			.buttonStyle(.borderedProminent)
+			.disabled(chosen.isEmpty || voting)
+		}
+		.padding(12)
+		.background(RoundedRectangle(cornerRadius: 10).fill(Color(uiColor: .secondarySystemBackground)))
+	}
+
+	private func vote() {
+		voting = true
+		Task {
+			let problem = await model.vote(chosen.sorted())
+			voting = false
+			if let problem {
+				AccessibilityNotification.Announcement(problem).post()
+			} else {
+				chosen = []
+				Haptics.confirmed()
+				// The ballot gives way to the results under the focus.
+				AccessibilityNotification.Announcement("Voted.").post()
+			}
+		}
+	}
+
+	private func results(_ poll: PostDetail.PollResults) -> some View {
 		VStack(alignment: .leading, spacing: 10) {
 			ForEach(Array(poll.options.enumerated()), id: \.offset) { _, option in
 				VStack(alignment: .leading, spacing: 4) {
