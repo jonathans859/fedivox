@@ -287,6 +287,15 @@ public final class AccountListModel {
 		)
 	}
 
+	/// The people asking to follow you.
+	public static func followRequests(client: MastodonClient) -> AccountListModel {
+		AccountListModel(
+			first: { FirstPage(page: try await client.followRequests(limit: 80), server: nil) },
+			page: { try await client.page($0) },
+			emptyMessage: "No one is waiting for you to accept them."
+		)
+	}
+
 	/// How to open someone's profile from this list.
 	public func target(for account: Account) -> ProfileTarget {
 		if let listServer {

@@ -10,6 +10,7 @@ struct MessageRequestsView: View {
 	@State private var model: MessageRequests
 	@State private var route: Route?
 	@Environment(\.feedback) private var feedback
+	@Environment(PostAppearance.self) private var appearance: PostAppearance?
 	@Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 
 	init(client: MastodonClient) {
@@ -73,7 +74,7 @@ struct MessageRequestsView: View {
 		Button {
 			route = .profile(ProfileTarget(id: request.account.id, acct: request.account.acct, account: request.account))
 		} label: {
-			Text(MessageRequests.summary(of: request) { PostText(html: $0.content, mentions: $0.mentions).text })
+			Text(MessageRequests.summary(of: request, settings: appearance?.text ?? .default) { PostText(html: $0.content, mentions: $0.mentions).text })
 				.lineLimit(5)
 				.foregroundStyle(.primary)
 		}

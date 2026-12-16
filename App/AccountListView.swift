@@ -12,14 +12,15 @@ struct AccountListView: View {
 	@Environment(\.feedback) private var feedback
 	@Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 	private let client: MastodonClient
-	/// Unmute or Unblock on each row, which then leaves the list.
-	private let undo: AccountAction?
+	/// Actions on each row, like Unmute or Accept; after one, the person
+	/// leaves the list.
+	private let actions: [PersonAction]
 
-	init(title: String, model: AccountListModel, client: MastodonClient, undo: AccountAction? = nil) {
+	init(title: String, model: AccountListModel, client: MastodonClient, actions: [PersonAction] = []) {
 		self.title = title
 		_model = State(initialValue: model)
 		self.client = client
-		self.undo = undo
+		self.actions = actions
 	}
 
 	var body: some View {
@@ -69,14 +70,17 @@ struct AccountListView: View {
 				.accessibilityElement(children: .ignore)
 				.accessibilityLabel(model.label(for: account, settings: appearance?.text ?? .default))
 				.accessibilityAddTraits(.isButton)
+				// Declared in reverse: the rotor lists the last one first.
 				.accessibilityActions {
-					if let undo {
-						Button(Self.undoTitle(undo)) { perform(undo, on: account) }
+					ForEach(actions.reversed(), id: \.name) { action in
+						Button(action.name) { perform(action, on: account) }
 					}
 				}
 				.swipeActions {
-					if let undo, !voiceOverEnabled {
-						Button(Self.undoTitle(undo)) { perform(undo, on: account) }
+					if !voiceOverEnabled {
+						ForEach(actions, id: \.name) { action in
+							Button(action.name) { perform(action, on: account) }
+						}
 					}
 				}
 				.onAppear {
@@ -102,29 +106,43 @@ struct AccountListView: View {
 	}
 }
 
-extension AccountListView {
-	static func undoTitle(_ action: AccountAction) -> String {
-		switch action {
-		case .unmute: "Unmute"
-		case .unblock: "Unblock"
-		case .unfollow: "Unfollow"
-		case .mute: "Mute"
-		case .block: "Block"
-		}
+/// Something to do to a person in a list, which takes them off it.
+struct PersonAction {
+	let name: String
+	/// What's said after, given their name: "Unmuted Alice."
+	let done: (String) -> String
+	let perform: @Sendable (Account) async throws -> Void
+
+	static func unmute(_ client: MastodonClient) -> PersonAction {
+		PersonAction(name: "Unmute", done: { "Unmuted \($0)." }) { _ = try await client.perform(.unmute, accountID: $0.id) }
 	}
 
-	private func perform(_ action: AccountAction, on account: Account) {
+	static func unblock(_ client: MastodonClient) -> PersonAction {
+		PersonAction(name: "Unblock", done: { "Unblocked \($0)." }) { _ = try await client.perform(.unblock, accountID: $0.id) }
+	}
+
+	static func accept(_ client: MastodonClient) -> PersonAction {
+		PersonAction(name: "Accept", done: { "\($0) follows you now." }) { try await client.acceptFollowRequest(accountID: $0.id) }
+	}
+
+	static func decline(_ client: MastodonClient) -> PersonAction {
+		PersonAction(name: "Decline", done: { "Declined \($0)." }) { try await client.declineFollowRequest(accountID: $0.id) }
+	}
+}
+
+extension AccountListView {
+	private func perform(_ action: PersonAction, on account: Account) {
 		Task {
-			let name = AccountListModel.name(for: account, settings: .default)
+			let name = AccountListModel.name(for: account, settings: appearance?.text ?? .default)
 			do {
-				_ = try await client.perform(action, accountID: account.id)
+				try await action.perform(account)
 				model.remove(account)
 				feedback?.done()
-				AccessibilityNotification.Announcement(action == .unblock ? "Unblocked \(name)." : "Unmuted \(name).").post()
+				AccessibilityNotification.Announcement(action.done(name)).post()
 			} catch {
 				feedback?.failed()
 				let reason = (error as? MastodonError)?.message ?? "Try again."
-				AccessibilityNotification.Announcement("Couldn't change it. \(reason)").post()
+				AccessibilityNotification.Announcement("Couldn't \(action.name.lowercased()) \(name). \(reason)").post()
 			}
 		}
 	}

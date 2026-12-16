@@ -162,11 +162,14 @@ private struct AccountSettingsView: View {
 				Text(account.handle)
 					.foregroundStyle(.primary)
 			}
+			NavigationLink("Follow requests") {
+				AccountListView(title: "Follow requests", model: .followRequests(client: client), client: client, actions: [.accept(client), .decline(client)])
+			}
 			NavigationLink("Muted people") {
-				AccountListView(title: "Muted people", model: .hidden(.unmute, client: client), client: client, undo: .unmute)
+				AccountListView(title: "Muted people", model: .hidden(.unmute, client: client), client: client, actions: [.unmute(client)])
 			}
 			NavigationLink("Blocked people") {
-				AccountListView(title: "Blocked people", model: .hidden(.unblock, client: client), client: client, undo: .unblock)
+				AccountListView(title: "Blocked people", model: .hidden(.unblock, client: client), client: client, actions: [.unblock(client)])
 			}
 			NavigationLink("Followed hashtags") {
 				FollowedHashtagsView(client: client)

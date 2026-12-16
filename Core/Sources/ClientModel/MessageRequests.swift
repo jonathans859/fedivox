@@ -30,9 +30,9 @@ public final class MessageRequests {
 	}
 
 	/// "Alice, @alice@example.social, 3 notifications. Latest: Hi there."
-	public static func summary(of request: NotificationRequest, text: (Status) -> String) -> String {
+	public static func summary(of request: NotificationRequest, settings: TextSettings = .default, text: (Status) -> String) -> String {
 		let account = request.account
-		let name = account.displayName.isEmpty ? account.username : account.displayName
+		let name = SpokenText.name(of: account, settings: settings)
 		let count = request.notificationsCount == 1 ? "1 notification" : "\(request.notificationsCount.formatted()) notifications"
 		var line = "\(name), @\(account.acct), \(count)."
 		if let status = request.lastStatus {

@@ -35,4 +35,15 @@ struct FollowedHashtagsTests {
 		#expect(model.accounts.isEmpty)
 		#expect(model.emptyMessage == "You haven't muted anyone.")
 	}
+
+	@Test func listsFollowRequests() async throws {
+		let status = try JSONSerialization.jsonObject(with: TestFixtures.data("status")) as? [String: Any] ?? [:]
+		let account = String(decoding: try JSONSerialization.data(withJSONObject: status["account"] ?? [:]), as: UTF8.self)
+		let transport = FakeTransport()
+		await transport.respond(to: .get, "/api/v1/follow_requests", json: "[\(account)]")
+		let model = AccountListModel.followRequests(client: MastodonClient(instance: server, transport: transport))
+		await model.loadIfNeeded()
+		#expect(model.accounts.count == 1)
+		#expect(await transport.requests.last?.url.query == "limit=80")
+	}
 }

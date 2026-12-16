@@ -269,6 +269,12 @@ public struct MastodonClient: Sendable {
 		try await page(url(for: "/api/v1/mutes", query: limitQuery(limit)))
 	}
 
+	/// The people waiting for you to accept their follow, paged through
+	/// the Link header.
+	public func followRequests(limit: Int? = nil) async throws -> Page<Account> {
+		try await page(url(for: "/api/v1/follow_requests", query: limitQuery(limit)))
+	}
+
 	/// The people you blocked, paged through the Link header.
 	public func blockedAccounts(limit: Int? = nil) async throws -> Page<Account> {
 		try await page(url(for: "/api/v1/blocks", query: limitQuery(limit)))

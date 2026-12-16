@@ -175,6 +175,7 @@ private struct ListMembersView: View {
 	@State var members: ListMembers
 	@State private var query = ""
 	@Environment(\.feedback) private var feedback
+	@Environment(PostAppearance.self) private var appearance: PostAppearance?
 
 	var body: some View {
 		List {
@@ -191,7 +192,7 @@ private struct ListMembersView: View {
 					} label: {
 						person(account)
 					}
-					.accessibilityLabel("Add \(account.displayName.isEmpty ? account.username : account.displayName), \(account.acct)")
+					.accessibilityLabel("Add \(name(account)), \(account.acct)")
 				}
 			}
 			Section {
@@ -236,12 +237,16 @@ private struct ListMembersView: View {
 
 	private func person(_ account: Account) -> some View {
 		VStack(alignment: .leading, spacing: 2) {
-			Text(account.displayName.isEmpty ? account.username : account.displayName)
+			Text(name(account))
 				.foregroundStyle(.primary)
 			Text(account.acct)
 				.font(.subheadline)
 				.foregroundStyle(.primary)
 		}
+	}
+
+	private func name(_ account: Account) -> String {
+		AccountListModel.name(for: account, settings: appearance?.text ?? .default)
 	}
 
 	private func change(_ action: @escaping @MainActor () async -> String) {
