@@ -51,6 +51,17 @@ public struct MastodonClient: Sendable {
 		return try await page(url(for: "/api/v1/notifications", query: query))
 	}
 
+	/// Private conversations, newest first. Pages only through the Link
+	/// header: the ids behind it aren't post ids.
+	public func conversations(limit: Int? = nil) async throws -> Page<Conversation> {
+		try await page(url(for: "/api/v1/conversations", query: limitQuery(limit)))
+	}
+
+	/// Marks a conversation as read; answers with it.
+	public func markConversationRead(id: String) async throws -> Conversation {
+		try await postForm("/api/v1/conversations/\(Self.pathComponent(id))/read", fields: [])
+	}
+
 	/// One notification, for opening at the saved reading position.
 	public func notification(id: String) async throws -> MastodonNotification {
 		try await get("/api/v1/notifications/\(Self.pathComponent(id))")

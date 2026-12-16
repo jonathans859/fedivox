@@ -233,6 +233,7 @@ extension AppTab {
 		case .profile: "person.crop.circle"
 		case .settings: "gearshape"
 		case .mentions: "at"
+		case .directMessages: "envelope"
 		case .bookmarks: "bookmark"
 		case .favourites: "star"
 		case .local: "building.2"

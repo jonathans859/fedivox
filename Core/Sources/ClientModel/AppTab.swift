@@ -13,6 +13,8 @@ public struct AppTab: Codable, Hashable, Sendable, Identifiable {
 		/// The list of every other timeline, where tabs are added.
 		case timelines
 		case mentions
+		/// Private conversations.
+		case directMessages
 		case bookmarks
 		case favourites
 		case local
@@ -41,6 +43,7 @@ public struct AppTab: Codable, Hashable, Sendable, Identifiable {
 		case .search: "search"
 		case .timelines: "timelines"
 		case .mentions: "mentions"
+		case .directMessages: "directMessages"
 		case .bookmarks: "bookmarks"
 		case .favourites: "favourites"
 		case .local: "local"
@@ -61,7 +64,7 @@ public struct AppTab: Codable, Hashable, Sendable, Identifiable {
 		case .federated: .federated
 		case .list(let id): .list(id)
 		case .hashtag(let name): .hashtag(name)
-		case .home, .notifications, .search, .timelines, .mentions, .profile, .settings: nil
+		case .home, .notifications, .search, .timelines, .mentions, .directMessages, .profile, .settings: nil
 		}
 	}
 
@@ -70,6 +73,7 @@ public struct AppTab: Codable, Hashable, Sendable, Identifiable {
 	public static let search = AppTab(.search, title: "Search")
 	public static let timelines = AppTab(.timelines, title: "Timelines")
 	public static let mentions = AppTab(.mentions, title: "Mentions")
+	public static let directMessages = AppTab(.directMessages, title: "Direct messages")
 	public static let bookmarks = AppTab(.bookmarks, title: "Bookmarks")
 	public static let favourites = AppTab(.favourites, title: "Favourites")
 	public static let local = AppTab(.local, title: "Local")

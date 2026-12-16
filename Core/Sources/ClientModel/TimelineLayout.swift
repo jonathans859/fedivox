@@ -21,7 +21,7 @@ public final class TimelineLayout {
 		var tabs: [String]
 	}
 
-	public static let fixed: [AppTab] = [.home, .notifications, .search, .mentions, .bookmarks, .favourites, .local, .federated]
+	public static let fixed: [AppTab] = [.home, .notifications, .search, .mentions, .directMessages, .bookmarks, .favourites, .local, .federated]
 	static let defaultTabs: Set<String> = [AppTab.home.id, AppTab.notifications.id, AppTab.search.id]
 
 	public init(accountID: String, defaults: UserDefaults = .standard) {

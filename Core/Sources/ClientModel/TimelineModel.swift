@@ -4,6 +4,7 @@ import Observation
 
 public typealias TimelineModel = Timeline<Status>
 public typealias NotificationTimeline = Timeline<MastodonNotification>
+public typealias ConversationTimeline = Timeline<Conversation>
 
 /// A timeline of posts or notifications, newest first: it opens at the saved
 /// reading position (or the newest), loads older pages as the person reaches
@@ -67,6 +68,13 @@ public final class Timeline<Item: TimelineItem> {
 	}
 
 	public var hasOlder: Bool { older != nil }
+
+	/// Swaps in a changed copy of an item, by id; nothing if it's gone.
+	public func replace(_ item: Item) {
+		if let index = items.firstIndex(where: { $0.id == item.id }) {
+			items[index] = item
+		}
+	}
 
 	/// How this timeline speaks of what it lists.
 	public var words: TimelineWords { source.words }
@@ -347,5 +355,61 @@ extension Timeline where Item == MastodonNotification {
 	/// What the notification's row shows on screen.
 	public func summary(for notification: MastodonNotification, settings: TextSettings) -> NotificationSummary {
 		NotificationSummary(notification: notification, in: TextEnvironment(settings: settings, now: now))
+	}
+}
+
+extension Timeline where Item == Conversation {
+	/// What VoiceOver reads for a conversation: "Unread", who else is in it
+	/// when that's more than the author, then the newest post.
+	public func label(for conversation: Conversation, templates: PostTemplates, settings: TextSettings) -> String {
+		var parts: [String] = []
+		if conversation.unread {
+			parts.append("Unread.")
+		}
+		if let with = Self.others(in: conversation, settings: settings) {
+			parts.append("With \(with).")
+		}
+		if let status = conversation.lastStatus {
+			parts.append(templates.label(for: status, in: TextEnvironment(settings: settings, now: now)))
+		}
+		return parts.joined(separator: " ")
+	}
+
+	/// The line above the post on screen: "Unread", "With Anna and Ben".
+	public func notice(for conversation: Conversation, settings: TextSettings) -> String {
+		let with = Self.others(in: conversation, settings: settings).map { "With \($0)" }
+		return [conversation.unread ? "Unread" : nil, with].compactMap(\.self).joined(separator: " · ")
+	}
+
+	/// What the newest post's row shows on screen.
+	public func summary(for status: Status, settings: TextSettings) -> PostSummary {
+		PostSummary(status: status, in: TextEnvironment(settings: settings, now: now))
+	}
+
+	/// Marks it read on the server and in the list. Failing is harmless:
+	/// it stays unread here and on the server.
+	public func markRead(_ conversation: Conversation, client: MastodonClient) async {
+		guard conversation.unread else { return }
+		var read = conversation
+		read.unread = false
+		replace(read)
+		if (try? await client.markConversationRead(id: conversation.id)) == nil {
+			replace(conversation)
+		}
+	}
+
+	/// The people in it, named, when there's more to say than the author of
+	/// the newest post: nil for a conversation with just that one person.
+	static func others(in conversation: Conversation, settings: TextSettings) -> String? {
+		let author = conversation.lastStatus?.account.id
+		guard conversation.accounts.contains(where: { $0.id != author }) else { return nil }
+		let names = conversation.accounts.map {
+			SpokenText.name($0.displayName, username: $0.username, emoji: settings.emojiInNames)
+		}
+		switch names.count {
+		case 0: return nil
+		case 1: return names[0]
+		default: return names.dropLast().joined(separator: ", ") + " and " + (names.last ?? "")
+		}
 	}
 }

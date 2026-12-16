@@ -36,6 +36,7 @@ import Testing
 	@Test func theTabBarFollowsTheOrder() throws {
 		let layout = TimelineLayout(accountID: "1", defaults: try freshDefaults())
 		layout.toggleTab(.local)
+		#expect(layout.move(.local, by: -1) == 7)
 		#expect(layout.move(.local, by: -1) == 6)
 		#expect(layout.move(.local, by: -1) == 5)
 		#expect(layout.move(.local, by: -1) == 4)
@@ -70,9 +71,9 @@ import Testing
 
 	@Test func dragsLikeAList() throws {
 		let layout = TimelineLayout(accountID: "1", defaults: try freshDefaults())
-		layout.move(fromOffsets: IndexSet(integer: 7), toOffset: 0)
+		layout.move(fromOffsets: IndexSet(integer: 8), toOffset: 0)
 		#expect(layout.timelines.first == .federated)
-		layout.move(fromOffsets: IndexSet(integer: 0), toOffset: 8)
+		layout.move(fromOffsets: IndexSet(integer: 0), toOffset: 9)
 		#expect(layout.timelines.last == .federated)
 	}
 }

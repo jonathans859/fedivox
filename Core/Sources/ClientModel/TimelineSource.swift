@@ -6,6 +6,7 @@ public protocol TimelineItem: Identifiable, Sendable where ID == String {}
 
 extension Status: TimelineItem {}
 extension MastodonNotification: TimelineItem {}
+extension Conversation: TimelineItem {}
 
 /// How a timeline speaks of what it lists.
 public struct TimelineWords: Sendable, Equatable {
@@ -33,6 +34,7 @@ public struct TimelineWords: Sendable, Equatable {
 	public static let federated = TimelineWords(singular: "post", plural: "posts", whole: "the federated timeline", emptyMessage: "Posts from across the network show up here.")
 	public static let hashtag = TimelineWords(singular: "post", plural: "posts", whole: "the hashtag", emptyMessage: "No one your server knows has used this hashtag yet.")
 	public static let list = TimelineWords(singular: "post", plural: "posts", whole: "the list", emptyMessage: "Posts from the people on this list show up here.")
+	public static let directMessages = TimelineWords(singular: "conversation", plural: "conversations", whole: "direct messages", emptyMessage: "Posts only you and the people you mention can see show up here.")
 	public static let notifications = TimelineWords(singular: "notification", plural: "notifications", whole: "notifications", emptyMessage: "Mentions, boosts, favourites and new followers show up here.")
 }
 
@@ -188,6 +190,31 @@ extension TimelineFeed where Item == MastodonNotification {
 			words: .notifications,
 			readPosition: marker.read,
 			saveReadPosition: marker.save
+		)
+	}
+}
+
+extension TimelineFeed where Item == Conversation {
+	/// Private conversations. The server pages them only through its Link
+	/// header, so a refresh starts at the newest page, whose new
+	/// conversations go on top.
+	public static func directMessages(_ client: MastodonClient) -> TimelineFeed {
+		TimelineFeed(
+			load: { request in
+				switch request {
+				case .newest, .olderThan, .newerThan: try await client.conversations(limit: 40)
+				case .page(let cursor): try await client.page(cursor)
+				}
+			},
+			item: { id in
+				// No endpoint for one; only asked for with a reading position,
+				// which direct messages don't keep.
+				guard let found = try await client.conversations(limit: 40).items.first(where: { $0.id == id }) else {
+					throw MastodonError.notFound
+				}
+				return found
+			},
+			words: .directMessages
 		)
 	}
 }
