@@ -26,7 +26,6 @@ public struct PushSound: Hashable, Sendable, Identifiable {
 		PushSound(id: "buzzy", name: "Buzzy"),
 		PushSound(id: "checked-off", name: "Checked off"),
 		PushSound(id: "cheerful", name: "Cheerful"),
-		PushSound(id: "come-here", name: "Come here"),
 		PushSound(id: "communication-channel", name: "Communication channel"),
 		PushSound(id: "direct", name: "Direct"),
 		PushSound(id: "for-sure", name: "For sure"),
@@ -65,7 +64,7 @@ public struct PushSoundChoices: Codable, Equatable, Sendable {
 		"reblog": "wind-up-1",
 		"favourite": "cheerful",
 		"follow": "appointed",
-		"follow_request": "come-here",
+		"follow_request": "communication-channel",
 		"poll": "checked-off",
 		"update": "for-sure",
 	]

@@ -27,6 +27,7 @@ struct StatusRow: View {
 	@Environment(Interactions.self) private var interactions: Interactions?
 	@Environment(AppSettings.self) private var settings: AppSettings?
 	@Environment(\.compose) private var compose
+	@Environment(\.feedback) private var feedback
 	@Environment(\.openURL) private var openURL
 	@Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 	@Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -344,8 +345,10 @@ struct StatusRow: View {
 			let before = interactions.confirmedCount
 			let said = await interactions.toggle(interaction, on: status)
 			if interactions.confirmedCount > before {
-				Haptics.confirmed()
+				feedback?.done()
 				AccessibilityNotification.LayoutChanged().post()
+			} else if said != nil {
+				feedback?.failed()
 			}
 			if let said {
 				AccessibilityNotification.Announcement(said).post()

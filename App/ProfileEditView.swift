@@ -11,6 +11,7 @@ struct ProfileEditView: View {
 	/// Gets the account as saved.
 	let onSaved: (Account) -> Void
 	@Environment(\.dismiss) private var dismiss
+	@Environment(\.feedback) private var feedback
 	@State private var choosingPicture = false
 	/// Which picture the photo picker is choosing; kept after it closes.
 	@State private var target: Picture = .avatar
@@ -207,10 +208,11 @@ struct ProfileEditView: View {
 
 	private func save() async {
 		if let saved = await editor.save() {
-			Haptics.confirmed()
+			feedback?.done()
 			onSaved(saved)
 			dismiss()
 		} else if let problem = editor.problem {
+			feedback?.failed()
 			AccessibilityNotification.Announcement(problem).post()
 		}
 	}

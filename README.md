@@ -30,4 +30,4 @@ xcodegen generate              # macOS only, then open Fedivox.xcodeproj
 
 MIT, see [LICENSE](LICENSE).
 
-The notification sounds come from [Notification Sounds](https://notificationsounds.com) and are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Their levels were evened out (peaks at -1 dBFS) and they were converted to CAF.
+The notification and in-app sounds come from [Notification Sounds](https://notificationsounds.com) and are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Their levels were evened out (peaks at -1 dBFS) and they were converted to CAF.

@@ -343,6 +343,7 @@ struct ProfileView: View {
 private struct RelationshipControls: View {
 	let model: RelationshipModel
 	@Binding var confirmingBlock: Bool
+	@Environment(\.feedback) private var feedback
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 8) {
@@ -394,7 +395,9 @@ private struct RelationshipControls: View {
 			let outcome = await model.run(command)
 			guard !outcome.message.isEmpty else { return }
 			if outcome.succeeded {
-				Haptics.confirmed()
+				feedback?.done()
+			} else {
+				feedback?.failed()
 			}
 			AccessibilityNotification.Announcement(outcome.message).post()
 		}

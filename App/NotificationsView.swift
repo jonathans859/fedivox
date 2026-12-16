@@ -89,6 +89,7 @@ private struct NotificationRow: View {
 	/// "Accepted" or "Declined", once answered.
 	@State private var answer: String?
 	@State private var answering = false
+	@Environment(\.feedback) private var feedback
 	private var isOpenRequest: Bool {
 		notification.type == .followRequest && answer == nil
 	}
@@ -151,11 +152,12 @@ private struct NotificationRow: View {
 					try await client.declineFollowRequest(accountID: id)
 				}
 				answer = accept ? "Accepted" : "Declined"
-				Haptics.confirmed()
+				feedback?.done()
 				AccessibilityNotification.LayoutChanged().post()
 				AccessibilityNotification.Announcement(accept ? "\(name) can follow you now." : "Declined \(name)'s request.").post()
 			} catch {
 				let message = (error as? MastodonError)?.message ?? "Couldn't answer the request. Try again."
+				feedback?.failed()
 				AccessibilityNotification.Announcement(message).post()
 			}
 		}

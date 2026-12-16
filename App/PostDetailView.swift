@@ -21,6 +21,7 @@ struct PostDetailView: View {
 
 	@Environment(Interactions.self) private var interactions: Interactions?
 	@Environment(\.compose) private var compose
+	@Environment(\.feedback) private var feedback
 	@Environment(\.openURL) private var openURL
 
 	init(status: Status, client: MastodonClient, offersThread: Bool = true) {
@@ -249,10 +250,11 @@ struct PostDetailView: View {
 			let problem = await model.vote(chosen.sorted())
 			voting = false
 			if let problem {
+				feedback?.failed()
 				AccessibilityNotification.Announcement(problem).post()
 			} else {
 				chosen = []
-				Haptics.confirmed()
+				feedback?.done()
 				// The ballot gives way to the results under the focus.
 				AccessibilityNotification.Announcement("Voted.").post()
 			}
@@ -386,8 +388,9 @@ struct PostDetailView: View {
 			// Success shows in the button's own state, plus a tap; a refusal
 			// turns it back without a word, so that's said.
 			if interactions.isOn(interaction, for: status) != wasOn {
-				Haptics.confirmed()
+				feedback?.done()
 			} else if let said {
+				feedback?.failed()
 				AccessibilityNotification.Announcement(said).post()
 			}
 		}

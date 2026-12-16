@@ -37,12 +37,19 @@ public final class AppSettings {
 		didSet { defaults.set(liveUpdates, forKey: Keys.liveUpdates) }
 	}
 
+	/// Short sounds for new live posts and for your own actions (sent,
+	/// done, failed). Extra to VoiceOver and the vibrations, never instead.
+	public var uiSounds: Bool {
+		didSet { defaults.set(uiSounds, forKey: Keys.uiSounds) }
+	}
+
 	@ObservationIgnored private let defaults: UserDefaults
 
 	enum Keys {
 		static let postActivation = "postActivation"
 		static let linksAsActions = "linksAsActions"
 		static let liveUpdates = "liveUpdates"
+		static let uiSounds = "uiSounds"
 	}
 
 	public init(defaults: UserDefaults = .standard) {
@@ -50,5 +57,6 @@ public final class AppSettings {
 		postActivation = PostActivation(rawValue: defaults.string(forKey: Keys.postActivation) ?? "") ?? .thread
 		linksAsActions = defaults.object(forKey: Keys.linksAsActions) as? Bool ?? true
 		liveUpdates = defaults.object(forKey: Keys.liveUpdates) as? Bool ?? true
+		uiSounds = defaults.object(forKey: Keys.uiSounds) as? Bool ?? true
 	}
 }

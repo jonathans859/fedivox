@@ -32,6 +32,7 @@ struct RootView: View {
 		.environment(services.settings)
 		.environment(\.isOnline, services.isOnline)
 		.environment(\.signedInAccountID, services.accounts.current?.accountID)
+		.environment(\.feedback, services.feedback)
 		.environment(\.compose, services.accounts.current == nil ? nil : ComposeAction { composing = $0 })
 		.sheet(item: $composing) { request in
 			if let account = services.accounts.current {
@@ -92,6 +93,7 @@ private struct MainTabs: View {
 				.environment(\.compose, compose)
 				.environment(\.selectTab, SelectTabAction { select($0) })
 				.environment(live)
+				.environment(\.feedback, services.feedback)
 			)
 		}
 		// The navigation bars reach under the status bar, as in any app.

@@ -39,6 +39,7 @@ struct ComposeView: View {
 	@State private var pickedItems: [PhotosPickerItem] = []
 	@State private var preparingPictures = false
 	@Environment(\.dismiss) private var dismiss
+	@Environment(\.feedback) private var feedback
 	init(model: ComposeModel) {
 		_model = State(initialValue: model)
 	}
@@ -178,6 +179,7 @@ struct ComposeView: View {
 			.onChange(of: model.phase) { _, phase in
 				// The result of pressing Post arrives later, with focus elsewhere.
 				if case .failed(let message) = phase {
+					feedback?.failed()
 					AccessibilityNotification.Announcement(message).post()
 				}
 			}
@@ -344,7 +346,7 @@ struct ComposeView: View {
 		Task {
 			guard await model.send() != nil else { return }
 			let done = model.replyTo == nil ? "Posted." : "Reply sent."
-			Haptics.confirmed()
+			feedback?.sent()
 			dismiss()
 			try? await Task.sleep(for: .milliseconds(600))
 			AccessibilityNotification.Announcement(done).post()

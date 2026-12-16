@@ -39,4 +39,11 @@ import Testing
 		AppSettings(defaults: defaults).liveUpdates = false
 		#expect(!AppSettings(defaults: defaults).liveUpdates)
 	}
+
+	@Test func soundsUntilTurnedOff() throws {
+		let defaults = try freshDefaults()
+		#expect(AppSettings(defaults: defaults).uiSounds)
+		AppSettings(defaults: defaults).uiSounds = false
+		#expect(!AppSettings(defaults: defaults).uiSounds)
+	}
 }

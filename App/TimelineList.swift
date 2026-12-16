@@ -32,6 +32,7 @@ struct TimelineList<Item: TimelineItem, Row: View>: View {
 	@Environment(\.scenePhase) private var scenePhase
 	@Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 	@Environment(LiveUpdates.self) private var live: LiveUpdates?
+	@Environment(\.feedback) private var feedback
 
 	/// Coming back after this long refreshes the timeline.
 	private static var staleAfter: TimeInterval { 5 * 60 }
@@ -135,6 +136,7 @@ struct TimelineList<Item: TimelineItem, Row: View>: View {
 				// Live items went in above: keep the reader's item where it
 				// was. The new rows aren't on screen yet, so the top visible
 				// item is still the one they were reading.
+				feedback?.newPosts()
 				guard let anchor = topVisibleID, !isRepositioning, anchorAfterRefresh == nil else { return }
 				Task {
 					await Task.yield()

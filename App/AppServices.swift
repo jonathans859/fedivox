@@ -12,7 +12,9 @@ import WebPush
 @Observable
 final class AppServices {
 	let accounts: AccountStore
-	let settings = AppSettings()
+	let settings: AppSettings
+	/// The sounds and vibrations for the person's own actions.
+	@ObservationIgnored let feedback: Feedback
 	let signIn: SignInModel
 	@ObservationIgnored let transport: any HTTPTransport
 	@ObservationIgnored let userAgent: String
@@ -35,6 +37,9 @@ final class AppServices {
 	var pendingTab: String?
 
 	init() {
+		let settings = AppSettings()
+		self.settings = settings
+		self.feedback = Feedback(settings: settings)
 		let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
 		let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
 		let userAgent = "\(AppInfo.displayName)/\(version) (iOS)"
