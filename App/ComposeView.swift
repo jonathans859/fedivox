@@ -197,6 +197,9 @@ struct ComposeView: View {
 				// Set right away, the focus is dropped before the sheet is up.
 				try? await Task.sleep(for: .milliseconds(500))
 				textFocused = true
+				// A multi-line field puts the cursor at the start; a reply
+				// begins after the mentions it starts with.
+				selection = TextSelection(insertionPoint: model.text.endIndex)
 				await model.loadLimits()
 			}
 		}
