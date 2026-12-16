@@ -17,6 +17,8 @@ struct PostDetailView: View {
 	@State private var route: Route?
 	/// Pictures full screen.
 	@State private var viewing: ViewerRequest?
+	/// The video, GIF or audio playing, held until it's closed.
+	@State private var playback: MediaPlayback?
 	/// The poll options chosen, before voting.
 	@State private var chosen: Set<Int> = []
 	@State private var voting = false
@@ -272,11 +274,14 @@ struct PostDetailView: View {
 	}
 
 	/// Pictures open in the viewer, paging through the post's pictures;
-	/// video and audio open in the browser as before.
+	/// video, GIFs and audio in the system player.
 	private func open(_ attachment: PostDetail.Attachment, in media: [PostDetail.Attachment]) {
 		guard let url = attachment.url else { return }
 		guard !attachment.plays else {
-			openURL(url)
+			playback?.finish()
+			let player = MediaPlayback(url: url, loops: attachment.loops)
+			playback = player
+			player.present()
 			return
 		}
 		let pictures = media.filter { !$0.plays && $0.url != nil }

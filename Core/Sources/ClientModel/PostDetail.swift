@@ -60,6 +60,8 @@ public struct PostDetail: Sendable, Hashable {
 		public var preview: URL?
 		/// Whether it plays (video, GIF, audio), for a play symbol.
 		public var plays: Bool
+		/// A GIF, which plays over and over without sound.
+		public var loops: Bool = false
 	}
 
 	public struct PollResults: Sendable, Hashable {
@@ -139,7 +141,8 @@ public struct PostDetail: Sendable, Hashable {
 				label: PostVariables.media([attachment]),
 				url: attachment.url ?? attachment.remoteURL,
 				preview: attachment.previewURL,
-				plays: attachment.type != .image
+				plays: attachment.type != .image,
+				loops: attachment.type == .gifv
 			)
 		}
 
