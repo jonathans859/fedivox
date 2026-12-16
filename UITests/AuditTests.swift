@@ -16,6 +16,13 @@ final class AuditTests: XCTestCase {
 
 		let post = app.descendants(matching: .any).matching(identifier: "post").firstMatch
 		XCTAssertTrue(post.waitForExistence(timeout: 10), "The timeline shows posts")
+		// The tab bar is drawn by the app, not the system: check VoiceOver
+		// can reach each tab before anything else.
+		let tabs = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tab:'")).allElementsBoundByIndex
+		for tab in tabs {
+			print("TAB \(tab.identifier) | \(tab.label) | \(tab.value as? String ?? "") | selected \(tab.isSelected)")
+		}
+		XCTAssertEqual(tabs.map(\.label), ["Home", "Notifications", "Search", "Timelines", "My profile", "Settings"], "Each tab is one button")
 		try audit.run(on: app, screen: "Timeline")
 
 		post.tap()
@@ -41,13 +48,13 @@ final class AuditTests: XCTestCase {
 		XCTAssertTrue(name.waitForExistence(timeout: 10), "The profile opens")
 		try audit.run(on: app, screen: "Profile")
 
-		app.descendants(matching: .any)["tab:notifications"].tap()
+		app.buttons["tab:notifications"].tap()
 		let notification = app.descendants(matching: .any).matching(identifier: "post").firstMatch
 		XCTAssertTrue(app.navigationBars["Notifications"].waitForExistence(timeout: 10), "The notifications tab opens")
 		XCTAssertTrue(notification.waitForExistence(timeout: 10), "Notifications show")
 		try audit.run(on: app, screen: "Notifications")
 
-		app.descendants(matching: .any)["tab:timelines"].tap()
+		app.buttons["tab:timelines"].tap()
 		XCTAssertTrue(app.navigationBars["Timelines"].waitForExistence(timeout: 10), "The timelines tab opens")
 		XCTAssertTrue(app.buttons["Friends"].waitForExistence(timeout: 10), "Lists load")
 		try audit.run(on: app, screen: "Timelines")
@@ -55,7 +62,7 @@ final class AuditTests: XCTestCase {
 		XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "post").firstMatch.waitForExistence(timeout: 10), "Bookmarks show")
 		try audit.run(on: app, screen: "Bookmarks")
 
-		app.descendants(matching: .any)["tab:settings"].tap()
+		app.buttons["tab:settings"].tap()
 		XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), "The settings tab opens")
 		try audit.run(on: app, screen: "Settings")
 
