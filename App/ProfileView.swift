@@ -67,7 +67,7 @@ struct ProfileView: View {
 				VStack(alignment: .leading, spacing: 12) {
 					names(detail)
 					if let relationship {
-						RelationshipControls(model: relationship, confirmingBlock: $confirmingBlock)
+						RelationshipControls(model: relationship, client: client, confirmingBlock: $confirmingBlock)
 					}
 					ForEach(detail.notes, id: \.self) { note in
 						Label(note, systemImage: "info.circle")
@@ -375,7 +375,9 @@ struct ProfileView: View {
 /// notifications as switches, mute and block.
 private struct RelationshipControls: View {
 	let model: RelationshipModel
+	let client: MastodonClient
 	@Binding var confirmingBlock: Bool
+	@State private var choosingLists = false
 	@Environment(\.feedback) private var feedback
 
 	var body: some View {
@@ -404,6 +406,9 @@ private struct RelationshipControls: View {
 		.confirmationDialog("Block \(model.name)?", isPresented: $confirmingBlock, titleVisibility: .visible) {
 			Button("Block", role: .destructive) { run(.block) }
 		}
+		.sheet(isPresented: $choosingLists) {
+			ListMembershipView(name: model.name, membership: ListMembership(accountID: model.accountID, client: client))
+		}
 	}
 
 	@ViewBuilder
@@ -420,6 +425,10 @@ private struct RelationshipControls: View {
 			default:
 				Button(model.title(command)) { run(command) }
 			}
+		}
+		// Lists only take people you follow.
+		if model.relationship?.following == true {
+			Button("Lists…") { choosingLists = true }
 		}
 	}
 

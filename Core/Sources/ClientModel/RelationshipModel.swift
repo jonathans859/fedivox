@@ -28,7 +28,7 @@ public final class RelationshipModel {
 	public let name: String
 	/// Following them needs their approval.
 	public let locked: Bool
-	private let accountID: String
+	public let accountID: String
 	private let services: Services
 
 	/// How the model reaches the server, so tests can stand in for it.

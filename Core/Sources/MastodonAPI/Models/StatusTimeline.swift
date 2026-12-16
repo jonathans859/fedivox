@@ -43,9 +43,27 @@ public enum StatusTimeline: Hashable, Sendable {
 public struct MastodonList: Codable, Hashable, Sendable, Identifiable {
 	public var id: String
 	public var title: String
+	/// Which replies it shows; missing on older servers.
+	public var repliesPolicy: RepliesPolicy?
+	/// Its posts are left out of Home (Mastodon 4.2 and later).
+	public var exclusive: Bool?
 
-	public init(id: String, title: String) {
+	public init(id: String, title: String, repliesPolicy: RepliesPolicy? = nil, exclusive: Bool? = nil) {
 		self.id = id
 		self.title = title
+		self.repliesPolicy = repliesPolicy
+		self.exclusive = exclusive
+	}
+
+	/// Which replies a list shows. Unknown values are kept.
+	public struct RepliesPolicy: RawRepresentable, Codable, Hashable, Sendable {
+		public var rawValue: String
+		public init(rawValue: String) { self.rawValue = rawValue }
+
+		/// Replies to anyone you follow.
+		public static let followed = RepliesPolicy(rawValue: "followed")
+		/// Replies to the list's members.
+		public static let list = RepliesPolicy(rawValue: "list")
+		public static let none = RepliesPolicy(rawValue: "none")
 	}
 }

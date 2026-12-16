@@ -33,6 +33,13 @@ struct TimelinesView: View {
 				}
 				.onMove { layout.move(fromOffsets: $0, toOffset: $1) }
 			}
+			Section {
+				NavigationLink {
+					ListsView(client: client) { await reload() }
+				} label: {
+					Label("Manage lists", systemImage: "list.bullet")
+				}
+			}
 			if let problem = directory.problem {
 				Section {
 					Text(problem)
