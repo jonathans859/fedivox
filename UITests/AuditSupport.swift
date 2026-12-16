@@ -15,7 +15,13 @@ final class AccessibilityAudit {
 		Thread.sleep(forTimeInterval: 1.5)
 		saveScreenshot(of: app, named: screen)
 		let barFrames = app.navigationBars.allElementsBoundByIndex.map(\.frame)
-		let tabFrames = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tab:'")).allElementsBoundByIndex.map(\.frame)
+		// Any element type: inside the tab bar container a tab may not show
+		// up as a button. Grown upwards, so the badge above the icon counts.
+		let tabFrames = app.descendants(matching: .any)
+			.matching(NSPredicate(format: "identifier BEGINSWITH 'tab:'"))
+			.allElementsBoundByIndex
+			.map { $0.frame.insetBy(dx: 0, dy: -16) }
+		print("AUDIT-INFO [\(screen)] \(tabFrames.count) tabs found")
 		try app.performAccessibilityAudit { issue in
 			let element = issue.element.map {
 				"type \($0.elementType.rawValue) \"\($0.label)\" id=\"\($0.identifier)\" frame=\($0.frame)"
