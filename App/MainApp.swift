@@ -1,14 +1,15 @@
 import ClientModel
 import SwiftUI
 
-/// Composition root. The only place allowed to create app-wide services.
+/// The app. Its services are built by the app delegate, the composition
+/// root, which also receives the push token.
 @main
 struct MainApp: App {
-	@State private var services = AppServices()
+	@UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
 	var body: some Scene {
 		WindowGroup {
-			RootView(services: services)
+			RootView(services: appDelegate.services)
 		}
 	}
 }

@@ -33,6 +33,9 @@ targets:
       - path: App
         excludes:
           - Info.plist
+          - "*.entitlements"
+      # The Keychain the notification extension shares.
+      - path: Shared
       # Sample data for the demo mode UI tests run in (App/Demo). The same
       # anonymised captures the Core tests use; left out of release builds.
       - path: Core/Tests/TestFixtures/Fixtures
@@ -43,6 +46,19 @@ targets:
         product: ClientModel
       - package: Core
         product: MastodonAPI
+      - package: Core
+        product: WebPush
+      - target: NotificationService
+    entitlements:
+      path: App/Fedivox.entitlements
+      properties:
+        # Export for TestFlight turns this into production.
+        aps-environment: development
+        # The app's own group first, so its logins stay out of the shared
+        # one; the shared group holds the push keys the extension reads.
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)com.jonathan859.fedivox
+          - $(AppIdentifierPrefix)com.jonathan859.fedivox.shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.jonathan859.fedivox
@@ -84,6 +100,43 @@ targets:
           UIApplicationSupportsMultipleScenes: true
         # Only HTTPS via standard TLS: exempt, saves the question on every upload.
         ITSAppUsesNonExemptEncryption: false
+        SharedKeychainGroup: $(AppIdentifierPrefix)com.jonathan859.fedivox.shared
+
+  # Decrypts each push (see NotificationService.swift). Same version as the
+  # app, or the upload is refused (ITMS-90473).
+  NotificationService:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: NotificationService
+        excludes:
+          - Info.plist
+          - "*.entitlements"
+      - path: Shared
+    dependencies:
+      - package: Core
+        product: WebPush
+    entitlements:
+      path: NotificationService/NotificationService.entitlements
+      properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)com.jonathan859.fedivox.shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jonathan859.fedivox.NotificationService
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: NotificationService/Info.plist
+    info:
+      path: NotificationService/Info.plist
+      properties:
+        CFBundleDisplayName: Fedivox
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        SharedKeychainGroup: $(AppIdentifierPrefix)com.jonathan859.fedivox.shared
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
 
   # The accessibility audit (.github/workflows/accessibility.yml): opens each
   # screen in the demo mode and audits it. Not part of TestFlight builds.

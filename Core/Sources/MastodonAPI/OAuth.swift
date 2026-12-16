@@ -63,15 +63,6 @@ public enum OAuthRandom {
 	}
 }
 
-enum Base64URL {
-	static func encode(_ data: Data) -> String {
-		data.base64EncodedString()
-			.replacingOccurrences(of: "+", with: "-")
-			.replacingOccurrences(of: "/", with: "_")
-			.replacingOccurrences(of: "=", with: "")
-	}
-}
-
 /// Reads the redirect the server sends back after the sign-in page.
 public enum AuthorizationCallback {
 	/// The authorization code from the callback URL.

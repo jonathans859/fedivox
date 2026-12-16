@@ -4,9 +4,10 @@ import Foundation
 import MastodonAPI
 import Network
 import Observation
+import WebPush
 
-/// Everything app-wide, built once by `MainApp`. The only place that creates
-/// the Keychain store and the network transport.
+/// Everything app-wide, built once by `AppDelegate`. The only place that
+/// creates the Keychain store and the network transport.
 @MainActor
 @Observable
 final class AppServices {
@@ -23,6 +24,10 @@ final class AppServices {
 	@ObservationIgnored private let pathMonitor = NWPathMonitor()
 	@ObservationIgnored private var interactionStores: [String: Interactions] = [:]
 	@ObservationIgnored private var layouts: [String: TimelineLayout] = [:]
+	@ObservationIgnored private var pushModels: [String: PushModel] = [:]
+	@ObservationIgnored let pushRegistrar = PushRegistrar()
+	/// A tab to open, set when a notification is opened.
+	var pendingTab: String?
 
 	init() {
 		let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
@@ -89,7 +94,52 @@ final class AppServices {
 		return layout
 	}
 
+	/// The account's push notification settings. Pushes go through the
+	/// relay to this app's bundle id, to Apple's test servers in debug
+	/// builds.
+	func push(for account: SignedInAccount) -> PushModel {
+		if let model = pushModels[account.id] {
+			return model
+		}
+		let client = account.client(transport: transport, userAgent: userAgent)
+		let registrar = pushRegistrar
+		#if DEBUG
+		let production = false
+		#else
+		let production = true
+		#endif
+		let endpoint = PushEndpoint(
+			relay: Self.pushRelay,
+			topic: Bundle.main.bundleIdentifier ?? "com.jonathan859.fedivox",
+			production: production
+		)
+		let model = PushModel(endpoint: endpoint, services: PushModel.Services(
+			current: { try await client.pushSubscription() },
+			subscribe: { try await client.subscribePush($0) },
+			update: { try await client.updatePush(alerts: $0, policy: $1) },
+			unsubscribe: { try await client.unsubscribePush() },
+			deviceToken: { try await registrar.deviceToken() },
+			makeKeys: { id in
+				let keys = WebPushKeys.generate()
+				try PushKeychain.save(keys, for: id)
+				return (keys.publicKey, keys.authSecret)
+			},
+			removeKeys: { PushKeychain.remove($0) },
+			hasKeys: { PushKeychain.keys(for: $0) != nil }
+		))
+		pushModels[account.id] = model
+		return model
+	}
+
+	/// The relay that forwards pushes to Apple (jonathans859/webpush-apns-relay).
+	private static let pushRelay = URL(string: "https://push.jonathan859.com") ?? URL(filePath: "/")
+
 	func signOut(_ account: SignedInAccount) async throws {
+		// Signing out ends the subscription on the server too; this also
+		// removes its keys here.
+		if let push = pushModels[account.id], push.phase == .on {
+			await push.setOn(false)
+		}
 		try await SignInModel.signOut(account, from: accounts, transport: transport, userAgent: userAgent)
 	}
 }

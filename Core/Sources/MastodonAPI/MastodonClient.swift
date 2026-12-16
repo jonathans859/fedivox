@@ -277,6 +277,33 @@ public struct MastodonClient: Sendable {
 	}
 
 	/// Another page of any list, from a cursor of an earlier page.
+	// MARK: Push
+
+	/// This login's push subscription, or nil when it has none.
+	public func pushSubscription() async throws -> PushSubscription? {
+		do {
+			return try await get("/api/v1/push/subscription")
+		} catch MastodonError.notFound {
+			return nil
+		}
+	}
+
+	/// Subscribes this login to push, replacing any subscription it had.
+	/// Needs the `push` scope.
+	public func subscribePush(_ request: PushSubscriptionRequest) async throws -> PushSubscription {
+		try await postForm("/api/v1/push/subscription", fields: request.formFields)
+	}
+
+	/// Changes what the subscription delivers, keeping its endpoint and keys.
+	public func updatePush(alerts: Set<PushAlert>, policy: PushPolicy) async throws -> PushSubscription {
+		try await postForm("/api/v1/push/subscription", fields: PushSubscriptionRequest.dataFields(alerts: alerts, policy: policy), method: .put)
+	}
+
+	/// Ends this login's push subscription.
+	public func unsubscribePush() async throws {
+		let _: EmptyResponse = try await postForm("/api/v1/push/subscription", fields: [], method: .delete)
+	}
+
 	public func page<Element: Decodable & Sendable>(_ cursor: PageCursor<Element>) async throws -> Page<Element> {
 		try await page(cursor.url)
 	}

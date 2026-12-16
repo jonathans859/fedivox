@@ -105,8 +105,8 @@ them, then write our own code, wording, templates and sounds. Nothing is copied.
 - [ ] Background App Refresh for unread counts
 
 ### M8 – Push notifications (relay)  ⚠ original research
-- [ ] Choose the relay (see the notes): run an existing one or write our own. It must serve several apps (bundle ID per registration). Deploy it, configure the APNs key
-- [ ] Notification Service Extension: decrypt Web Push on the device, keys in the shared Keychain
+- [x] Relay: our own, `jonathans859/webpush-apns-relay` (Go, standard library only, private image on ghcr.io), running at `push.jonathan859.com` (decided 2026-12-16). Mastodon's `webpush-apn-relay` serves one app per deployment and has no licence. Endpoint: `/relay-to/<bundle id>/<production|development>/<device token>/<subscription id>`, bundle ids on an allowed list
+- [x] Notification Service Extension: decrypt Web Push on the device (RFC 8291 `aes128gcm`, and the older `aesgcm` draft), keys in the shared Keychain. Decryption lives in Core's `WebPush` module; swift-crypto is a Linux-only dependency so CI tests it (decided 2026-12-16)
 - [ ] Actionable notifications (reply, favourite)
 - [ ] Afterwards: create the skill `mastodon-push-relay`
 
@@ -124,4 +124,4 @@ Mastodon can't talk to APNs. It only speaks **Web Push**:
 3. The relay passes the still-encrypted message to APNs, using your APNs key (.p8) from the Apple Developer account.
 4. On the iPhone a Notification Service Extension decrypts it with the private key from the Keychain and shows the notification.
 
-So the relay is small and **stateless** (no database, no user data, and it can't read posts). In practice it's one Docker container behind HTTPS (for example Caddy/Traefik with a domain). Mastodon's own iOS app uses a relay like this; it's open source (to verify in M8: `mastodon/webpush-apn-relay`, Go). Running costs: a small VPS or an existing server, a domain, and the APNs key.
+So the relay is small and **stateless** (no database, no user data, and it can't read posts). In practice it's one Docker container behind HTTPS (for example Caddy/Traefik with a domain). Mastodon's own iOS app uses a relay like this; it's open source (`mastodon/webpush-apn-relay`, Go; checked in M8: one app per deployment, no licence). Running costs: a small VPS or an existing server, a domain, and the APNs key.

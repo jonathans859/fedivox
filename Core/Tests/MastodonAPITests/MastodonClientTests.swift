@@ -501,3 +501,57 @@ private final class Rejections: @unchecked Sendable {
 		#expect(body == "status=Hi%20%26%20bye&visibility=private&in_reply_to_id=7&spoiler_text=CW&language=en")
 	}
 }
+
+@Suite struct PushSubscriptionTests {
+	private let answer = #"{"id":328183,"endpoint":"https://push.example/relay-to/app/production/abc/sub1","standard":true,"alerts":{"mention":true,"status":false,"reblog":true,"follow":true,"favourite":false,"poll":false},"policy":"followed","server_key":"BCk-QqERU0q-CfYZjcuB6lnyyOYfJ2AifKqfeGIm7Z-HiTU5T9eTG5GxVA0_OH5mMlI4UkkDTpaZwozy0TzdZ2M="}"#
+
+	@Test func subscribesWithKeysAndEveryKindOnOrOff() async throws {
+		let (client, fake) = makeClient()
+		await fake.respond(to: .post, "/api/v1/push/subscription", json: answer)
+		let request = PushSubscriptionRequest(
+			endpoint: URL(string: "https://push.example/relay-to/app/production/abc/sub1")!,
+			publicKey: Data([4, 1, 2]),
+			authSecret: Data([0xFB, 0xFF]),
+			alerts: [.mention, .reblog],
+			policy: .all
+		)
+		let subscription = try await client.subscribePush(request)
+		#expect(subscription.id == "328183")
+		#expect(subscription.alerts == [.mention, .reblog, .follow])
+		#expect(subscription.policy == .followed)
+		#expect(subscription.standard == true)
+		let body = String(decoding: try #require(await fake.requests.first?.body), as: UTF8.self)
+		#expect(body.contains("subscription%5Bkeys%5D%5Bp256dh%5D=BAEC"))
+		#expect(body.contains("subscription%5Bkeys%5D%5Bauth%5D=-_8&"))
+		#expect(body.contains("subscription%5Bstandard%5D=true"))
+		#expect(body.contains("data%5Balerts%5D%5Bmention%5D=true"))
+		#expect(body.contains("data%5Balerts%5D%5Bfavourite%5D=false"))
+		#expect(body.hasSuffix("data%5Bpolicy%5D=all"))
+	}
+
+	@Test func noSubscriptionIsNil() async throws {
+		let (client, fake) = makeClient()
+		await fake.respond(to: .get, "/api/v1/push/subscription", json: #"{"error":"Record not found"}"#, status: 404)
+		#expect(try await client.pushSubscription() == nil)
+	}
+
+	@Test func updatesAndUnsubscribes() async throws {
+		let (client, fake) = makeClient()
+		await fake.respond(to: .put, "/api/v1/push/subscription", json: answer)
+		await fake.respond(to: .delete, "/api/v1/push/subscription", json: "{}")
+		_ = try await client.updatePush(alerts: [.follow], policy: .follower)
+		try await client.unsubscribePush()
+		let requests = await fake.requests
+		#expect(requests.map(\.method) == [.put, .delete])
+		let body = String(decoding: requests[0].body ?? Data(), as: UTF8.self)
+		#expect(!body.contains("subscription%5B"))
+		#expect(body.contains("data%5Balerts%5D%5Bfollow%5D=true"))
+	}
+
+	@Test func base64URLRoundTrips() {
+		let data = Data([0xFB, 0xFF, 0x00, 0x10])
+		#expect(Base64URL.encode(data) == "-_8AEA")
+		#expect(Base64URL.decode("-_8AEA") == data)
+		#expect(Base64URL.decode("+/8AEA==") == data)
+	}
+}

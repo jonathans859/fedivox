@@ -107,9 +107,19 @@ private struct MainTabs: View {
 		}
 		.environment(\.selectTab, SelectTabAction { select($0) })
 		.task {
+			let push = services.push(for: account)
 			async let counted: Void = unread.refresh()
+			// Keeps the push subscription pointed at this device.
+			async let pushed: Void = push.load()
 			await loadDirectory()
 			await counted
+			await pushed
+		}
+		.onChange(of: services.pendingTab, initial: true) { _, tab in
+			if let tab, tabs.contains(where: { $0.id == tab }) {
+				select(tab)
+				services.pendingTab = nil
+			}
 		}
 		.onChange(of: selection) { Task { await unread.refresh() } }
 		.onChange(of: layout.tabBar) { _, tabs in
@@ -186,7 +196,7 @@ private struct TabRoot: View {
 			ProfileView(target: ProfileTarget(id: account.accountID, acct: account.username, account: nil), client: client)
 				.navigationBarTitleDisplayMode(.inline)
 		case .settings:
-			SettingsView(settings: services.settings, versionDescription: services.versionDescription, account: account) {
+			SettingsView(settings: services.settings, versionDescription: services.versionDescription, account: account, push: services.push(for: account)) {
 				try? await services.signOut(account)
 			}
 		default:
