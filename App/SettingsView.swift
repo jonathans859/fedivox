@@ -3,7 +3,8 @@ import MastodonAPI
 import SwiftUI
 import UIKit
 
-/// The app's settings: the Settings tab.
+/// The app's settings: the Settings tab. One row per page, so each page
+/// stays short.
 struct SettingsView: View {
 	@Bindable var settings: AppSettings
 	let versionDescription: String
@@ -11,81 +12,96 @@ struct SettingsView: View {
 	let push: PushModel
 	let sounds: NotificationSounds
 	let signOut: () async -> Void
-	@State private var confirmingSignOut = false
+
+	var body: some View {
+		List {
+			NavigationLink {
+				GeneralSettingsView(settings: settings)
+			} label: {
+				Label("General", systemImage: "gearshape")
+			}
+			NavigationLink {
+				NotificationSettingsView(push: push)
+			} label: {
+				Label("Notifications", systemImage: "bell")
+			}
+			NavigationLink {
+				SoundSettingsView(settings: settings, sounds: sounds)
+			} label: {
+				Label("Sounds", systemImage: "speaker.wave.2")
+			}
+			NavigationLink {
+				AccountSettingsView(account: account, signOut: signOut)
+			} label: {
+				Label("Account", systemImage: "person.crop.circle")
+			}
+			NavigationLink {
+				AboutView(versionDescription: versionDescription)
+			} label: {
+				Label("About", systemImage: "info.circle")
+			}
+		}
+		.navigationTitle("Settings")
+		.navigationBarTitleDisplayMode(.inline)
+	}
+}
+
+/// How posts behave, and live updates.
+private struct GeneralSettingsView: View {
+	@Bindable var settings: AppSettings
+
+	var body: some View {
+		Form {
+			Picker("Activating a post opens", selection: $settings.postActivation) {
+				ForEach(PostActivation.allCases, id: \.self) { activation in
+					Text(activation.name).tag(activation)
+				}
+			}
+			.pickerStyle(.menu)
+			Toggle("Each link in a post as its own action", isOn: $settings.linksAsActions)
+			Toggle("Live updates", isOn: $settings.liveUpdates)
+		}
+		.navigationTitle("General")
+		.navigationBarTitleDisplayMode(.inline)
+	}
+}
+
+/// Push notifications: on or off, from whom, and which kinds.
+private struct NotificationSettingsView: View {
+	let push: PushModel
 	@Environment(\.openURL) private var openURL
 
 	var body: some View {
 		Form {
-			Section {
-				// A first-row heading: section headers fail the contrast
-				// audit, and this keeps rotor heading navigation.
-				Text("Posts")
-					.font(.headline)
-					.accessibilityAddTraits(.isHeader)
-				Picker("Activating a post opens", selection: $settings.postActivation) {
-					ForEach(PostActivation.allCases, id: \.self) { activation in
-						Text(activation.name).tag(activation)
+			Toggle("Push notifications", isOn: Binding(
+				get: { push.phase == .on },
+				set: { on in Task { await push.setOn(on) } }
+			))
+			.disabled(push.phase == .loading || push.working)
+			if push.phase == .on {
+				Picker("From", selection: Binding(
+					get: { push.policy },
+					set: { policy in Task { await push.setPolicy(policy) } }
+				)) {
+					ForEach(PushPolicy.allCases, id: \.self) { policy in
+						Text(PushModel.title(for: policy)).tag(policy)
 					}
 				}
 				.pickerStyle(.menu)
-				Toggle("Each link in a post as its own action", isOn: $settings.linksAsActions)
-				Toggle("Live updates", isOn: $settings.liveUpdates)
-				Toggle("In-app sounds", isOn: $settings.uiSounds)
-			}
-			Section {
-				Text("Notifications")
-					.font(.headline)
-					.accessibilityAddTraits(.isHeader)
-				Toggle("Push notifications", isOn: Binding(
-					get: { push.phase == .on },
-					set: { on in Task { await push.setOn(on) } }
-				))
-				.disabled(push.phase == .loading || push.working)
-				if push.phase == .on {
-					Picker("From", selection: Binding(
-						get: { push.policy },
-						set: { policy in Task { await push.setPolicy(policy) } }
-					)) {
-						ForEach(PushPolicy.allCases, id: \.self) { policy in
-							Text(PushModel.title(for: policy)).tag(policy)
-						}
-					}
-					.pickerStyle(.menu)
-					NavigationLink("Sounds") {
-						NotificationSoundsView(sounds: sounds)
-					}
-					ForEach(PushModel.kinds, id: \.self) { kind in
-						Toggle(PushModel.title(for: kind), isOn: Binding(
-							get: { push.alerts.contains(kind) },
-							set: { on in Task { await push.setAlert(kind, on: on) } }
-						))
-					}
-				}
-				if let problem = push.problem {
-					Text(problem)
-				}
-				if push.permissionDenied, let url = URL(string: UIApplication.openNotificationSettingsURLString) {
-					Button("Open notification settings") {
-						openURL(url)
-					}
+				ForEach(PushModel.kinds, id: \.self) { kind in
+					Toggle(PushModel.title(for: kind), isOn: Binding(
+						get: { push.alerts.contains(kind) },
+						set: { on in Task { await push.setAlert(kind, on: on) } }
+					))
 				}
 			}
-			Section {
-				Text("Account")
-					.font(.headline)
-					.accessibilityAddTraits(.isHeader)
-				Button("Sign out of \(account.handle)", role: .destructive) {
-					confirmingSignOut = true
+			if let problem = push.problem {
+				Text(problem)
+			}
+			if push.permissionDenied, let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+				Button("Open notification settings") {
+					openURL(url)
 				}
-				.foregroundStyle(Color.destructive)
-			}
-			Section {
-				Text(versionDescription)
-			}
-		}
-		.confirmationDialog("Sign out of \(account.handle)?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
-			Button("Sign out", role: .destructive) {
-				Task { await signOut() }
 			}
 		}
 		// A failed change leaves the switch as it was; say why.
@@ -94,7 +110,67 @@ struct SettingsView: View {
 				AccessibilityNotification.Announcement(problem).post()
 			}
 		}
-		.navigationTitle("Settings")
+		.navigationTitle("Notifications")
+		.navigationBarTitleDisplayMode(.inline)
+	}
+}
+
+/// Every sound in one place: the in-app sounds, and one per kind of
+/// notification.
+private struct SoundSettingsView: View {
+	@Bindable var settings: AppSettings
+	let sounds: NotificationSounds
+
+	var body: some View {
+		Form {
+			Toggle("In-app sounds", isOn: $settings.uiSounds)
+			NavigationLink("Notification sounds") {
+				NotificationSoundsView(sounds: sounds)
+			}
+		}
+		.navigationTitle("Sounds")
+		.navigationBarTitleDisplayMode(.inline)
+	}
+}
+
+private struct AccountSettingsView: View {
+	let account: SignedInAccount
+	let signOut: () async -> Void
+	@State private var confirmingSignOut = false
+
+	var body: some View {
+		Form {
+			LabeledContent("Signed in as") {
+				Text(account.handle)
+					.foregroundStyle(.primary)
+			}
+			Button("Sign out of \(account.handle)", role: .destructive) {
+				confirmingSignOut = true
+			}
+			.foregroundStyle(Color.destructive)
+		}
+		.confirmationDialog("Sign out of \(account.handle)?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
+			Button("Sign out", role: .destructive) {
+				Task { await signOut() }
+			}
+		}
+		.navigationTitle("Account")
+		.navigationBarTitleDisplayMode(.inline)
+	}
+}
+
+/// The version, for telling builds apart, and the credits.
+private struct AboutView: View {
+	let versionDescription: String
+
+	var body: some View {
+		Form {
+			Text(versionDescription)
+			if let sounds = URL(string: "https://notificationsounds.com") {
+				Link("Sounds from notificationsounds.com, CC BY 4.0", destination: sounds)
+			}
+		}
+		.navigationTitle("About")
 		.navigationBarTitleDisplayMode(.inline)
 	}
 }
