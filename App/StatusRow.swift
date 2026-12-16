@@ -33,11 +33,53 @@ struct StatusRow: View {
 	@Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 	@Environment(\.dynamicTypeSize) private var dynamicTypeSize
 	@Environment(\.postCommand) private var postCommand
+	/// The filters that put this post behind a warning, where it's listed.
+	@Environment(\.filterWarning) private var filterWarning
+	@State private var showsFiltered = false
 	@Environment(\.locale) private var locale
 	@State private var showingLinks = false
 	@State private var choosingProfile = false
 
 	var body: some View {
+		if let filterWarning, !showsFiltered {
+			filtered(filterWarning)
+		} else {
+			post
+		}
+	}
+
+	/// A post one of your filters put behind a warning: who wrote it and
+	/// which filter, until it's shown.
+	private func filtered(_ warning: String) -> some View {
+		VStack(alignment: .leading, spacing: 4) {
+			Label("Filtered: \(warning)", systemImage: "eye.slash")
+				.font(.subheadline.weight(.semibold))
+			Text("Post by \(summary.name). Tap to show it.")
+				.font(.subheadline)
+		}
+		.padding(.vertical, 6)
+		.frame(maxWidth: .infinity, alignment: .leading)
+		.contentShape(Rectangle())
+		.onTapGesture { showsFiltered = true }
+		.accessibilityElement(children: .ignore)
+		.accessibilityLabel("Filtered: \(warning). Post by \(summary.name).")
+		.accessibilityIdentifier("post")
+		.accessibilityAction(.default) { reveal() }
+		.accessibilityAction(named: "Show post") { reveal() }
+		.onChange(of: postCommand) { _, command in
+			if command != nil {
+				refuse("This post is filtered. Show it first.")
+			}
+		}
+	}
+
+	/// Shows the post; VoiceOver reads it again in full.
+	private func reveal() {
+		showsFiltered = true
+		AccessibilityNotification.LayoutChanged().post()
+	}
+
+	private var post: some View {
 		content
 			.padding(.vertical, 6)
 			.frame(maxWidth: .infinity, alignment: .leading)

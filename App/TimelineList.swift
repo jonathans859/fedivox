@@ -95,7 +95,7 @@ struct TimelineList<Item: TimelineItem, Row: View>: View {
 	private var list: some View {
 		ScrollViewReader { proxy in
 			List {
-				ForEach(timeline.items, id: \.id) { item in
+				ForEach(timeline.shownItems, id: \.id) { item in
 					row(item) {
 						openedFrom = item.id
 						route = $0
@@ -104,12 +104,13 @@ struct TimelineList<Item: TimelineItem, Row: View>: View {
 						.accessibilityFocused($focusedPost, equals: item.id)
 						.onAppear {
 							visibleIDs.insert(item.id)
-							if item.id == timeline.items.last?.id {
+							if item.id == timeline.shownItems.last?.id {
 								Task { await timeline.loadOlder() }
 							}
 						}
 						.onDisappear { visibleIDs.remove(item.id) }
 						.environment(\.postCommand, command?.target == item.id ? command : nil)
+						.environment(\.filterWarning, timeline.verdict(for: item).warning)
 				}
 				footer
 			}

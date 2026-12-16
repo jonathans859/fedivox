@@ -327,7 +327,7 @@ public struct MastodonClient: Sendable {
 
 	// MARK: Plumbing
 
-	private func get<T: Decodable>(_ path: String, query: [URLQueryItem] = []) async throws -> T {
+	func get<T: Decodable>(_ path: String, query: [URLQueryItem] = []) async throws -> T {
 		let response = try await send(HTTPRequest(url: url(for: path, query: query)))
 		return try decode(T.self, from: response)
 	}

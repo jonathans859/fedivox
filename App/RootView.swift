@@ -247,7 +247,7 @@ private struct TabRoot: View {
 			ProfileView(target: ProfileTarget(id: account.accountID, acct: account.username, account: nil), client: client)
 				.navigationBarTitleDisplayMode(.inline)
 		case .settings:
-			SettingsView(settings: services.settings, appearance: services.appearance, versionDescription: services.versionDescription, account: account, push: services.push(for: account), sounds: services.notificationSounds) {
+			SettingsView(settings: services.settings, appearance: services.appearance, versionDescription: services.versionDescription, account: account, client: client, push: services.push(for: account), sounds: services.notificationSounds) {
 				try? await services.signOut(account)
 			}
 		default:

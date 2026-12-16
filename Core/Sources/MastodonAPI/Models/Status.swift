@@ -39,6 +39,9 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
 	public var bookmarked: Bool?
 	public var muted: Bool?
 	public var pinned: Bool?
+	/// Your filters that matched it. The server sends matches for every
+	/// context; which apply depends on where the post is shown.
+	public var filtered: [FilterResult]?
 
 	enum CodingKeys: String, CodingKey {
 		case id, uri, url, createdAt, editedAt, account, content, visibility, sensitive
@@ -47,7 +50,7 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
 		case inReplyToID = "inReplyToId"
 		case inReplyToAccountID = "inReplyToAccountId"
 		case language, reblog, quote, quoteApproval, poll, card
-		case favourited, reblogged, bookmarked, muted, pinned
+		case favourited, reblogged, bookmarked, muted, pinned, filtered
 	}
 
 	/// The post whose text and media to show: the boosted post for a boost,

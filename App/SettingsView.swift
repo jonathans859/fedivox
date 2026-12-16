@@ -10,6 +10,7 @@ struct SettingsView: View {
 	let appearance: PostAppearance
 	let versionDescription: String
 	let account: SignedInAccount
+	let client: MastodonClient
 	let push: PushModel
 	let sounds: NotificationSounds
 	let signOut: () async -> Void
@@ -30,6 +31,11 @@ struct SettingsView: View {
 				NotificationSettingsView(push: push)
 			} label: {
 				Label("Notifications", systemImage: "bell")
+			}
+			NavigationLink {
+				FiltersView(client: client)
+			} label: {
+				Label("Filters", systemImage: "line.3.horizontal.decrease.circle")
 			}
 			NavigationLink {
 				KeyboardSettingsView(settings: settings)

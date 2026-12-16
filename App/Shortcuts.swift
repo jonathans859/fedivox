@@ -15,6 +15,8 @@ extension EnvironmentValues {
 	/// False while a sheet such as the composer covers the screen, so the
 	/// shortcuts of the screen beneath stay quiet.
 	@Entry var shortcutsActive = true
+	/// Which of your filters put the post in this row behind a warning.
+	@Entry var filterWarning: String? = nil
 }
 
 extension KeyChord {

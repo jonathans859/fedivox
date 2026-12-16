@@ -57,7 +57,7 @@ extension TimelineFeed where Item == Status {
 				onlyMedia: filter.media == .with
 			)
 		}
-		return TimelineSource(
+		var feed = TimelineSource(
 			load: { request in
 				switch request {
 				case .newest: try await TimelineSource.filtered(try await fetch(), by: filter, client: client)
@@ -69,6 +69,8 @@ extension TimelineFeed where Item == Status {
 			item: { try await client.status(id: $0) },
 			words: TimelineWords(singular: "post", plural: "posts", whole: "their posts", emptyMessage: filter.emptyMessage)
 		)
+		feed.filterContext = .account
+		return feed
 	}
 
 	/// The page without what the filter leaves out, reading on while that

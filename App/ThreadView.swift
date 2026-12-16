@@ -61,10 +61,17 @@ struct ThreadView: View {
 		.routes($route, client: client)
 	}
 
+	/// The thread, without the replies and parents your filters hide in
+	/// conversations. The post it was opened for always shows.
 	private var entries: [Entry] {
-		model.ancestors.map { Entry(id: $0.id, status: $0) }
+		let shown = { (status: Status) in Self.verdict(for: status) != .hide }
+		return model.ancestors.filter(shown).map { Entry(id: $0.id, status: $0) }
 			+ [Entry(id: Self.currentID, status: model.status)]
-			+ model.descendants.map { Entry(id: $0.id, status: $0) }
+			+ model.descendants.filter(shown).map { Entry(id: $0.id, status: $0) }
+	}
+
+	private static func verdict(for status: Status) -> FilterVerdict {
+		FilterVerdict(status.filterResults, in: .thread, now: Date())
 	}
 
 	private var list: some View {
@@ -115,6 +122,7 @@ struct ThreadView: View {
 		.background(entry.isCurrent ? Color.accentColor.opacity(0.08) : Color.clear)
 		.accessibilityFocused($focusedEntry, equals: entry.id)
 		.environment(\.postCommand, command?.target == entry.id ? command : nil)
+		.environment(\.filterWarning, entry.isCurrent ? nil : Self.verdict(for: entry.status).warning)
 		if entry.isCurrent {
 			// Rows are built lazily, so the post's row asks for VoiceOver
 			// itself when it exists, rather than the list when it appears.

@@ -462,7 +462,7 @@ private struct PostsList: View {
 				Text(posts.emptyMessage)
 					.padding()
 			}
-			ForEach(posts.statuses, id: \.id) { status in
+			ForEach(posts.shownItems, id: \.id) { status in
 				StatusRow(
 					status: status,
 					label: posts.label(for: status, templates: appearance?.templates ?? .default, settings: appearance?.text ?? .default),
@@ -470,8 +470,9 @@ private struct PostsList: View {
 					navigate: navigate
 				)
 				.padding(.horizontal)
+				.environment(\.filterWarning, posts.verdict(for: status).warning)
 				.onAppear {
-					if status.id == posts.statuses.last?.id {
+					if status.id == posts.shownItems.last?.id {
 						Task { await posts.loadOlder() }
 					}
 				}

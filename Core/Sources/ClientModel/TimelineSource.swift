@@ -6,6 +6,8 @@ public protocol TimelineItem: Identifiable, Sendable where ID == String {
 	/// Whether it is, or shows, the post with this id: what a deleted post
 	/// takes away with it.
 	func shows(post id: String) -> Bool
+	/// Your filters that matched it.
+	var filterResults: [FilterResult] { get }
 }
 
 extension TimelineItem {
@@ -121,6 +123,9 @@ public struct TimelineFeed<Item: TimelineItem>: Sendable {
 	/// The saved reading position, if the timeline has one.
 	public var readPosition: (@Sendable () async throws -> String?)?
 	public var saveReadPosition: (@Sendable (String) async throws -> Void)?
+	/// Which of your filters apply to it; nil for none (bookmarks,
+	/// favourites).
+	public var filterContext: FilterContext?
 
 	public init(
 		load: @escaping @Sendable (FeedRequest<Item>) async throws -> Page<Item>,
@@ -164,7 +169,7 @@ extension TimelineFeed where Item == Status {
 	/// server's markers so other apps share it.
 	public static func home(_ client: MastodonClient, syncReadPosition: Bool = true) -> TimelineSource {
 		let marker = marker(.home, in: client, sync: syncReadPosition)
-		return TimelineSource(
+		var feed = TimelineSource(
 			load: { request in
 				switch request {
 				case .newest: try await client.homeTimeline(limit: 40)
@@ -178,6 +183,8 @@ extension TimelineFeed where Item == Status {
 			readPosition: marker.read,
 			saveReadPosition: marker.save
 		)
+		feed.filterContext = .home
+		return feed
 	}
 }
 
@@ -185,7 +192,7 @@ extension TimelineFeed where Item == Status {
 	/// Local, federated, a hashtag, a list, bookmarks or favourites. None of
 	/// them has a reading position: they open at the newest.
 	public static func statuses(_ timeline: StatusTimeline, client: MastodonClient) -> TimelineFeed {
-		TimelineFeed(
+		var feed = TimelineFeed(
 			load: { request in
 				switch request {
 				case .newest:
@@ -206,6 +213,17 @@ extension TimelineFeed where Item == Status {
 			words: words(timeline),
 			live: stream(timeline).map { LiveRoute<Status>.posts(on: $0) }
 		)
+		feed.filterContext = filterContext(timeline)
+		return feed
+	}
+
+	/// Lists count as home, as on the web.
+	static func filterContext(_ timeline: StatusTimeline) -> FilterContext? {
+		switch timeline {
+		case .local, .federated, .hashtag: .public
+		case .list: .home
+		case .bookmarks, .favourites: nil
+		}
 	}
 
 	static func stream(_ timeline: StatusTimeline) -> StreamName? {
@@ -234,7 +252,7 @@ extension TimelineFeed where Item == MastodonNotification {
 	/// Notifications that mention you, as their own timeline. No reading
 	/// position: the notifications marker belongs to all of them.
 	public static func mentions(_ client: MastodonClient) -> TimelineFeed {
-		TimelineFeed(
+		var feed = TimelineFeed(
 			load: { request in
 				switch request {
 				case .newest: try await client.notifications(limit: 40, types: [.mention])
@@ -247,13 +265,15 @@ extension TimelineFeed where Item == MastodonNotification {
 			words: .mentions,
 			live: .notifications([.mention])
 		)
+		feed.filterContext = .notifications
+		return feed
 	}
 
 	/// All notifications, opening where the person stopped reading them
 	/// (shared with other apps through the server's markers).
 	public static func notifications(_ client: MastodonClient, syncReadPosition: Bool = true) -> TimelineFeed {
 		let marker = marker(.notifications, in: client, sync: syncReadPosition)
-		return TimelineFeed(
+		var feed = TimelineFeed(
 			load: { request in
 				switch request {
 				case .newest: try await client.notifications(limit: 40)
@@ -268,6 +288,8 @@ extension TimelineFeed where Item == MastodonNotification {
 			readPosition: marker.read,
 			saveReadPosition: marker.save
 		)
+		feed.filterContext = .notifications
+		return feed
 	}
 }
 
@@ -276,7 +298,7 @@ extension TimelineFeed where Item == Conversation {
 	/// header, so a refresh starts at the newest page, whose new
 	/// conversations go on top.
 	public static func directMessages(_ client: MastodonClient) -> TimelineFeed {
-		TimelineFeed(
+		var feed = TimelineFeed(
 			load: { request in
 				switch request {
 				case .newest, .olderThan, .newerThan: try await client.conversations(limit: 40)
@@ -297,5 +319,7 @@ extension TimelineFeed where Item == Conversation {
 				return .upsert(conversation)
 			}
 		)
+		feed.filterContext = .thread
+		return feed
 	}
 }
