@@ -16,6 +16,9 @@ struct ProfileView: View {
 	/// How you and they are connected; nil on your own profile.
 	@State private var relationship: RelationshipModel?
 	@State private var confirmingBlock = false
+	/// The post VoiceOver is on, and the latest shortcut for it.
+	@AccessibilityFocusState private var focusedPost: String?
+	@State private var command: PostCommand?
 	private let client: MastodonClient
 	@Environment(\.signedInAccountID) private var signedInAccountID
 
@@ -84,6 +87,11 @@ struct ProfileView: View {
 				.padding(.bottom)
 				featuredTags
 				postsSection
+			}
+		}
+		.background {
+			ShortcutButtons(actions: ShortcutAction.postActions) { action in
+				command = PostCommand.next(action, target: focusedPost, after: command)
 			}
 		}
 		.toolbar {
@@ -361,7 +369,7 @@ struct ProfileView: View {
 			}
 			.padding()
 		} else if let posts = model.posts {
-			PostsList(posts: posts) { route = $0 }
+			PostsList(posts: posts, focusedPost: $focusedPost, command: command) { route = $0 }
 		} else {
 			ProgressView("Loading posts…")
 				.frame(maxWidth: .infinity)
@@ -473,8 +481,13 @@ private struct PostsList: View {
 	@Environment(PostAppearance.self) private var appearance: PostAppearance?
 	@Environment(LocalFilters.self) private var localFilters: LocalFilters?
 	let posts: TimelineModel
+	/// The post VoiceOver is on, for keyboard shortcuts.
+	var focusedPost: AccessibilityFocusState<String?>.Binding
+	/// The latest shortcut, for the post it targets.
+	let command: PostCommand?
 	let navigate: (Route) -> Void
 
+	@ViewBuilder
 	var body: some View {
 		switch posts.phase {
 		case .initial, .loading:
@@ -502,6 +515,8 @@ private struct PostsList: View {
 					navigate: navigate
 				)
 				.padding(.horizontal)
+				.accessibilityFocused(focusedPost, equals: status.id)
+				.environment(\.postCommand, command?.target == status.id ? command : nil)
 				.environment(\.filterWarning, posts.verdict(for: status, local: localFilters).warning)
 				.onAppear {
 					if status.id == posts.shownItems(local: localFilters).last?.id {

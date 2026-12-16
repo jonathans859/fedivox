@@ -9,6 +9,8 @@ struct SearchView: View {
 	@Environment(PostAppearance.self) private var appearance: PostAppearance?
 	@State private var model: SearchModel
 	@State private var route: Route?
+	@AccessibilityFocusState private var focusedPost: String?
+	@State private var command: PostCommand?
 	private let client: MastodonClient
 
 	init(client: MastodonClient) {
@@ -21,6 +23,13 @@ struct SearchView: View {
 			results
 		}
 		.listStyle(.plain)
+		.background {
+			// Only on a post, so typing in the search field keeps its keys.
+			ShortcutButtons(actions: ShortcutAction.postActions) { action in
+				command = PostCommand.next(action, target: focusedPost, after: command)
+			}
+			.disabled(focusedPost == nil)
+		}
 		.navigationTitle("Search")
 		.navigationBarTitleDisplayMode(.inline)
 		.searchable(text: $model.query, prompt: "People, hashtags and posts")
@@ -116,6 +125,8 @@ struct SearchView: View {
 						summary: model.summary(for: status, settings: appearance?.text ?? .default),
 						navigate: { route = $0 }
 					)
+					.accessibilityFocused($focusedPost, equals: status.id)
+					.environment(\.postCommand, command?.target == status.id ? command : nil)
 					.onAppear { loadMoreIfLast(status.id, in: model.statuses.map(\.id)) }
 				}
 			}

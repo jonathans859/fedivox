@@ -9,6 +9,18 @@ struct PostCommand: Equatable {
 	let serial: Int
 }
 
+extension PostCommand {
+	/// The command for the post VoiceOver is on, after `previous`; nil, and
+	/// a word to say so, when no post is.
+	static func next(_ action: ShortcutAction, target: String?, after previous: PostCommand?) -> PostCommand? {
+		guard let target else {
+			AccessibilityNotification.Announcement("Move to a post first.").post()
+			return nil
+		}
+		return PostCommand(target: target, action: action, serial: (previous?.serial ?? 0) + 1)
+	}
+}
+
 extension EnvironmentValues {
 	/// A shortcut for the post this row shows, when one was pressed.
 	@Entry var postCommand: PostCommand? = nil
