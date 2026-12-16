@@ -103,6 +103,7 @@ final class AppServices {
 		}
 		let client = account.client(transport: transport, userAgent: userAgent)
 		let registrar = pushRegistrar
+		let accountID = account.id
 		#if DEBUG
 		let production = false
 		#else
@@ -122,13 +123,28 @@ final class AppServices {
 			makeKeys: { id in
 				let keys = WebPushKeys.generate()
 				try PushKeychain.save(keys, for: id)
+				UserDefaults.standard.set(accountID, forKey: Self.pushAccountKey(id))
 				return (keys.publicKey, keys.authSecret)
 			},
-			removeKeys: { PushKeychain.remove($0) },
+			removeKeys: { id in
+				PushKeychain.remove(id)
+				UserDefaults.standard.removeObject(forKey: Self.pushAccountKey(id))
+			},
 			hasKeys: { PushKeychain.keys(for: $0) != nil }
 		))
 		pushModels[account.id] = model
 		return model
+	}
+
+	/// The account a push subscription belongs to, for acting on its
+	/// notifications; the current account when it isn't known.
+	func account(forPushSubscription id: String?) -> SignedInAccount? {
+		let accountID = id.flatMap { UserDefaults.standard.string(forKey: Self.pushAccountKey($0)) }
+		return accounts.accounts.first { $0.id == accountID } ?? accounts.current
+	}
+
+	private nonisolated static func pushAccountKey(_ subscriptionID: String) -> String {
+		"push.account.\(subscriptionID)"
 	}
 
 	/// The relay that forwards pushes to Apple (jonathans859/webpush-apns-relay).

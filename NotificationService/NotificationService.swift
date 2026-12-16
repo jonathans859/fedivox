@@ -14,11 +14,19 @@ final class NotificationService: UNNotificationServiceExtension {
 		content.body = "Open the app to read it."
 		self.contentHandler = contentHandler
 		self.fallback = content
-		if let message = decrypt(request.content.userInfo) {
+		let push = RelayedPush(userInfo: request.content.userInfo)
+		if let push, let message = decrypt(push) {
 			content.title = message.title
 			content.body = message.body
 			content.threadIdentifier = message.notificationType
-			content.userInfo = ["notification_id": message.notificationID, "notification_type": message.notificationType]
+			// The actions it offers: reply, favourite and boost for posts,
+			// follow back, accept or decline (registered by the app).
+			content.categoryIdentifier = message.category ?? ""
+			content.userInfo = [
+				"notification_id": message.notificationID,
+				"notification_type": message.notificationType,
+				"subscription_id": push.subscriptionID ?? "",
+			]
 		}
 		contentHandler(content)
 		self.contentHandler = nil
@@ -31,9 +39,8 @@ final class NotificationService: UNNotificationServiceExtension {
 		contentHandler = nil
 	}
 
-	private func decrypt(_ userInfo: [AnyHashable: Any]) -> MastodonPush? {
-		guard let push = RelayedPush(userInfo: userInfo),
-			let id = push.subscriptionID,
+	private func decrypt(_ push: RelayedPush) -> MastodonPush? {
+		guard let id = push.subscriptionID,
 			let keys = PushKeychain.keys(for: id),
 			let plaintext = try? WebPushDecryption.decrypt(push.body, encoding: push.encoding, serverKey: push.serverKey, salt: push.salt, keys: keys) else {
 			return nil

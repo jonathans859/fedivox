@@ -31,6 +31,18 @@ import Testing
 		#expect(push.notificationType == "favourite")
 		#expect(push.title == "Amet favourited your post")
 		#expect(push.body == "Hello")
+		#expect(push.category == nil)
+	}
+
+	@Test func mentionsFollowsAndRequestsGetActions() throws {
+		func category(_ type: String) throws -> String? {
+			try MastodonPush.decode(Data(#"{"notification_id":"1","notification_type":"\#(type)","title":"t","body":"b"}"#.utf8)).category
+		}
+		#expect(try category("mention") == MastodonPush.Category.post)
+		#expect(try category("status") == MastodonPush.Category.post)
+		#expect(try category("follow") == MastodonPush.Category.follow)
+		#expect(try category("follow_request") == MastodonPush.Category.followRequest)
+		#expect(try category("reblog") == nil)
 	}
 }
 

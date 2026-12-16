@@ -65,6 +65,28 @@ public struct MastodonPush: Decodable, Sendable, Equatable {
 		preferredLocale = try? container.decodeIfPresent(String.self, forKey: .preferredLocale)
 	}
 
+	/// Notification categories, which decide the actions a notification
+	/// offers (the app registers them).
+	public enum Category {
+		/// Reply, favourite, boost.
+		public static let post = "post"
+		/// Follow back.
+		public static let follow = "follow"
+		/// Accept, decline.
+		public static let followRequest = "followRequest"
+	}
+
+	/// The category for this kind of notification; nil for kinds with no
+	/// actions (your own post favourited or boosted, a poll ended).
+	public var category: String? {
+		switch notificationType {
+		case "mention", "status", "quote": Category.post
+		case "follow": Category.follow
+		case "follow_request": Category.followRequest
+		default: nil
+		}
+	}
+
 	public static func decode(_ data: Data) throws -> MastodonPush {
 		try JSONDecoder().decode(MastodonPush.self, from: data)
 	}
