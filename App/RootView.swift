@@ -58,6 +58,8 @@ private struct MainTabs: View {
 	@State private var unread: UnreadNotifications
 	@State private var directory: TimelineDirectory
 	@State private var selection: String
+	/// New posts and notifications as they happen; nil in demo mode.
+	@State private var live: LiveUpdates?
 	@Environment(\.scenePhase) private var scenePhase
 	@Environment(\.compose) private var compose
 
@@ -69,6 +71,7 @@ private struct MainTabs: View {
 		_directory = State(initialValue: TimelineDirectory(client: client))
 		let first = services.layout(for: account).tabBar.first?.id ?? AppTab.timelines.id
 		_selection = State(initialValue: first)
+		_live = State(initialValue: services.live(for: account))
 	}
 
 	private var layout: TimelineLayout { services.layout(for: account) }
@@ -88,6 +91,7 @@ private struct MainTabs: View {
 				.environment(\.signedInAccountID, account.accountID)
 				.environment(\.compose, compose)
 				.environment(\.selectTab, SelectTabAction { select($0) })
+				.environment(live)
 			)
 		}
 		// The navigation bars reach under the status bar, as in any app.
@@ -123,6 +127,23 @@ private struct MainTabs: View {
 			}
 		}
 		.onChange(of: selection) { Task { await unread.refresh() } }
+		// Connected only while the app is in front, online, and the setting
+		// is on.
+		.task { updateLive() }
+		.onChange(of: services.settings.liveUpdates) { updateLive() }
+		.onChange(of: services.isOnline) { updateLive() }
+		.task(id: live.map(ObjectIdentifier.init)) {
+			// A new notification, or some missed: count the unread again.
+			guard let live else { return }
+			for await signal in live.signals(for: .user) {
+				switch signal {
+				case .event(.notification), .missedEvents:
+					await unread.refresh()
+				case .event:
+					break
+				}
+			}
+		}
 		.onChange(of: layout.tabBar) { _, tabs in
 			// The open tab was taken away: go to the first.
 			if !tabs.contains(where: { $0.id == selection }), let first = tabs.first {
@@ -133,6 +154,16 @@ private struct MainTabs: View {
 			if phase == .active {
 				Task { await unread.refresh() }
 			}
+			updateLive()
+		}
+	}
+
+	private func updateLive() {
+		guard let live else { return }
+		if services.settings.liveUpdates, services.isOnline, scenePhase == .active {
+			live.start()
+		} else {
+			live.stop()
 		}
 	}
 

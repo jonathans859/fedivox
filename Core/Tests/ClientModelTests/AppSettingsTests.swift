@@ -32,4 +32,11 @@ import Testing
 		AppSettings(defaults: defaults).linksAsActions = false
 		#expect(!AppSettings(defaults: defaults).linksAsActions)
 	}
+
+	@Test func liveUntilTurnedOff() throws {
+		let defaults = try freshDefaults()
+		#expect(AppSettings(defaults: defaults).liveUpdates)
+		AppSettings(defaults: defaults).liveUpdates = false
+		#expect(!AppSettings(defaults: defaults).liveUpdates)
+	}
 }

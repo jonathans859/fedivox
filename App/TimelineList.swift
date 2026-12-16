@@ -31,6 +31,7 @@ struct TimelineList<Item: TimelineItem, Row: View>: View {
 	@Environment(\.isOnline) private var isOnline
 	@Environment(\.scenePhase) private var scenePhase
 	@Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+	@Environment(LiveUpdates.self) private var live: LiveUpdates?
 
 	/// Coming back after this long refreshes the timeline.
 	private static var staleAfter: TimeInterval { 5 * 60 }
@@ -38,6 +39,12 @@ struct TimelineList<Item: TimelineItem, Row: View>: View {
 	var body: some View {
 		content
 			.task { await timeline.loadIfNeeded() }
+			// Live while on screen; catching up when it comes back.
+			.task(id: live.map(ObjectIdentifier.init)) {
+				if let live {
+					await timeline.follow(live)
+				}
+			}
 			.onChange(of: isOnline) { _, online in
 				// Back online after the first load failed: try again by itself.
 				if online, case .failed = timeline.phase {
@@ -122,6 +129,16 @@ struct TimelineList<Item: TimelineItem, Row: View>: View {
 				let anchor = topVisibleID
 				if await timeline.refresh() > 0, let anchor {
 					anchorAfterRefresh = anchor
+				}
+			}
+			.onChange(of: timeline.liveInsertions) {
+				// Live items went in above: keep the reader's item where it
+				// was. The new rows aren't on screen yet, so the top visible
+				// item is still the one they were reading.
+				guard let anchor = topVisibleID, !isRepositioning, anchorAfterRefresh == nil else { return }
+				Task {
+					await Task.yield()
+					move(to: anchor, proxy)
 				}
 			}
 			.task(id: anchorAfterRefresh) {

@@ -2,11 +2,69 @@ import Foundation
 import MastodonAPI
 
 /// Something a timeline lists: a post, a notification.
-public protocol TimelineItem: Identifiable, Sendable where ID == String {}
+public protocol TimelineItem: Identifiable, Sendable where ID == String {
+	/// Whether it is, or shows, the post with this id: what a deleted post
+	/// takes away with it.
+	func shows(post id: String) -> Bool
+}
 
-extension Status: TimelineItem {}
+extension TimelineItem {
+	public func shows(post id: String) -> Bool { false }
+}
+
+extension Status: TimelineItem {
+	public func shows(post id: String) -> Bool {
+		self.id == id || reblog?.value.id == id
+	}
+}
+
 extension MastodonNotification: TimelineItem {}
 extension Conversation: TimelineItem {}
+
+/// What a live event does to a timeline.
+public enum LiveChange<Item: TimelineItem>: Sendable {
+	/// A new item, for the top.
+	case insert(Item)
+	/// Changed if listed, otherwise new.
+	case upsert(Item)
+	/// Changed, where listed.
+	case replace(Item)
+	/// The post with this id is gone.
+	case removePost(String)
+}
+
+/// Which stream keeps a timeline live, and what its events mean there.
+public struct LiveRoute<Item: TimelineItem>: Sendable {
+	public var stream: StreamName
+	public var change: @Sendable (StreamEvent) -> LiveChange<Item>?
+
+	public init(stream: StreamName, change: @escaping @Sendable (StreamEvent) -> LiveChange<Item>?) {
+		self.stream = stream
+		self.change = change
+	}
+
+	/// New, edited and deleted posts.
+	public static func posts(on stream: StreamName) -> LiveRoute<Status> {
+		LiveRoute<Status>(stream: stream) { event in
+			switch event {
+			case .update(let status): .insert(status)
+			case .statusUpdate(let status): .replace(status)
+			case .delete(let id): .removePost(id)
+			case .notification, .conversation: nil
+			}
+		}
+	}
+
+	/// New notifications, of the given kinds or all.
+	public static func notifications(_ kinds: Set<MastodonNotification.Kind>? = nil) -> LiveRoute<MastodonNotification> {
+		LiveRoute<MastodonNotification>(stream: .user) { event in
+			guard case .notification(let notification) = event,
+				kinds?.contains(notification.type) ?? true
+			else { return nil }
+			return .insert(notification)
+		}
+	}
+}
 
 /// How a timeline speaks of what it lists.
 public struct TimelineWords: Sendable, Equatable {
@@ -58,6 +116,8 @@ public struct TimelineFeed<Item: TimelineItem>: Sendable {
 	/// One item by id, for opening at the reading position.
 	public var item: @Sendable (String) async throws -> Item
 	public var words: TimelineWords
+	/// Where its live updates come from; nil when it has none.
+	public var live: LiveRoute<Item>?
 	/// The saved reading position, if the timeline has one.
 	public var readPosition: (@Sendable () async throws -> String?)?
 	public var saveReadPosition: (@Sendable (String) async throws -> Void)?
@@ -66,12 +126,14 @@ public struct TimelineFeed<Item: TimelineItem>: Sendable {
 		load: @escaping @Sendable (FeedRequest<Item>) async throws -> Page<Item>,
 		item: @escaping @Sendable (String) async throws -> Item,
 		words: TimelineWords,
+		live: LiveRoute<Item>? = nil,
 		readPosition: (@Sendable () async throws -> String?)? = nil,
 		saveReadPosition: (@Sendable (String) async throws -> Void)? = nil
 	) {
 		self.load = load
 		self.item = item
 		self.words = words
+		self.live = live
 		self.readPosition = readPosition
 		self.saveReadPosition = saveReadPosition
 	}
@@ -91,10 +153,11 @@ extension TimelineFeed where Item == Status {
 	public init(
 		load: @escaping @Sendable (FeedRequest<Status>) async throws -> Page<Status>,
 		status: @escaping @Sendable (String) async throws -> Status,
+		live: LiveRoute<Status>? = nil,
 		readPosition: (@Sendable () async throws -> String?)? = nil,
 		saveReadPosition: (@Sendable (String) async throws -> Void)? = nil
 	) {
-		self.init(load: load, item: status, words: .posts, readPosition: readPosition, saveReadPosition: saveReadPosition)
+		self.init(load: load, item: status, words: .posts, live: live, readPosition: readPosition, saveReadPosition: saveReadPosition)
 	}
 
 	/// The home timeline, with its reading position synced through the
@@ -111,6 +174,7 @@ extension TimelineFeed where Item == Status {
 				}
 			},
 			status: { try await client.status(id: $0) },
+			live: .posts(on: .user),
 			readPosition: marker.read,
 			saveReadPosition: marker.save
 		)
@@ -139,8 +203,19 @@ extension TimelineFeed where Item == Status {
 				}
 			},
 			item: { try await client.status(id: $0) },
-			words: words(timeline)
+			words: words(timeline),
+			live: stream(timeline).map { LiveRoute<Status>.posts(on: $0) }
 		)
+	}
+
+	static func stream(_ timeline: StatusTimeline) -> StreamName? {
+		switch timeline {
+		case .local: .local
+		case .federated: .federated
+		case .hashtag(let name): .hashtag(name)
+		case .list(let id): .list(id)
+		case .bookmarks, .favourites: nil
+		}
 	}
 
 	static func words(_ timeline: StatusTimeline) -> TimelineWords {
@@ -169,7 +244,8 @@ extension TimelineFeed where Item == MastodonNotification {
 				}
 			},
 			item: { try await client.notification(id: $0) },
-			words: .mentions
+			words: .mentions,
+			live: .notifications([.mention])
 		)
 	}
 
@@ -188,6 +264,7 @@ extension TimelineFeed where Item == MastodonNotification {
 			},
 			item: { try await client.notification(id: $0) },
 			words: .notifications,
+			live: .notifications(),
 			readPosition: marker.read,
 			saveReadPosition: marker.save
 		)
@@ -214,7 +291,11 @@ extension TimelineFeed where Item == Conversation {
 				}
 				return found
 			},
-			words: .directMessages
+			words: .directMessages,
+			live: LiveRoute(stream: .direct) { event in
+				guard case .conversation(let conversation) = event else { return nil }
+				return .upsert(conversation)
+			}
 		)
 	}
 }

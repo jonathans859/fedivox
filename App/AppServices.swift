@@ -25,6 +25,9 @@ final class AppServices {
 	@ObservationIgnored private var interactionStores: [String: Interactions] = [:]
 	@ObservationIgnored private var layouts: [String: TimelineLayout] = [:]
 	@ObservationIgnored private var pushModels: [String: PushModel] = [:]
+	@ObservationIgnored private var liveModels: [String: LiveUpdates] = [:]
+	/// Demo mode answers from fixtures; it has no server to stream from.
+	@ObservationIgnored private let isDemo: Bool
 	@ObservationIgnored let pushRegistrar = PushRegistrar()
 	/// The sound per kind of push notification, shared by every login.
 	@ObservationIgnored let notificationSounds = NotificationSounds()
@@ -46,6 +49,11 @@ final class AppServices {
 		}
 		#endif
 		let accounts = AccountStore(secrets: secrets)
+		#if DEBUG
+		isDemo = demo != nil
+		#else
+		isDemo = false
+		#endif
 		#if DEBUG
 		if demo == .signedIn {
 			try? accounts.add(DemoMode.account)
@@ -84,6 +92,21 @@ final class AppServices {
 		let store = Interactions(client: account.client(transport: transport, userAgent: userAgent))
 		interactionStores[account.id] = store
 		return store
+	}
+
+	/// The account's live updates: one streaming connection for every
+	/// screen. Nil in demo mode.
+	func live(for account: SignedInAccount) -> LiveUpdates? {
+		guard !isDemo else { return nil }
+		if let live = liveModels[account.id] {
+			return live
+		}
+		let live = LiveUpdates(
+			client: account.client(transport: transport, userAgent: userAgent),
+			transport: URLSessionWebSocketTransport()
+		)
+		liveModels[account.id] = live
+		return live
 	}
 
 	/// The account's timelines in the person's order, and which have tabs.

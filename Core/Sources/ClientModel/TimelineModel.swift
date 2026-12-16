@@ -44,6 +44,9 @@ public final class Timeline<Item: TimelineItem> {
 	/// Goes up each time the reading position is saved, so anything counting
 	/// unread items can count again.
 	public private(set) var savedPositions = 0
+	/// Goes up each time live updates put items above the reader, so the
+	/// list can keep its place, as after a refresh.
+	public private(set) var liveInsertions = 0
 
 	/// More missing posts than this many pages, and a refresh starts over from
 	/// the newest page instead of filling the gap page by page.
@@ -59,10 +62,22 @@ public final class Timeline<Item: TimelineItem> {
 	private var lastSavedPosition: String?
 	private var pendingPosition: String?
 	private var saveTask: Task<Void, Never>?
+	/// The item the reader is on: live updates don't take it away.
+	private var readingID: String?
+	/// True while nothing newer than the top item is missing, so a live item
+	/// can go straight on top without leaving a gap below it.
+	private var isCaughtUp = false
+	/// Live items waiting to go in together, oldest first.
+	private var pendingLive: [Item] = []
+	private var liveTask: Task<Void, Never>?
+	/// How long live items gather before going in, so a busy stream moves
+	/// the list once in a while instead of with every post.
+	private let liveDelay: Duration
 
-	public init(source: TimelineFeed<Item>, saveDelay: Duration = .seconds(3), clock: @escaping @Sendable () -> Date = { Date() }) {
+	public init(source: TimelineFeed<Item>, saveDelay: Duration = .seconds(3), liveDelay: Duration = .seconds(2), clock: @escaping @Sendable () -> Date = { Date() }) {
 		self.source = source
 		self.saveDelay = saveDelay
+		self.liveDelay = liveDelay
 		self.clock = clock
 		self.now = clock()
 	}
@@ -106,6 +121,7 @@ public final class Timeline<Item: TimelineItem> {
 			if let position = await savedPosition(), try await load(at: position) {
 				lastSavedPosition = position
 				hasUnreadAbovePending = true
+				isCaughtUp = false
 			} else {
 				try await replaceWithNewest()
 			}
@@ -187,12 +203,103 @@ public final class Timeline<Item: TimelineItem> {
 		}
 	}
 
+	// MARK: Live updates
+
+	/// Keeps the timeline live from its stream until the caller's task ends.
+	/// Followed again after being away (another tab, the background), it
+	/// first catches up on what it missed meanwhile.
+	public func follow(_ live: LiveUpdates) async {
+		guard let route = source.live else { return }
+		let signals = live.signals(for: route.stream)
+		if phase == .loaded {
+			await catchUp()
+		}
+		for await signal in signals {
+			switch signal {
+			case .event(let event):
+				if let change = route.change(event) {
+					apply(change)
+				}
+			case .missedEvents:
+				await catchUp()
+			}
+		}
+		liveTask?.cancel()
+		liveTask = nil
+		pendingLive = []
+	}
+
+	/// Applies one live change. New items wait a moment to go in together,
+	/// and only while nothing between them and the top is missing; otherwise
+	/// the next refresh brings them, in order.
+	public func apply(_ change: LiveChange<Item>) {
+		guard phase == .loaded else { return }
+		switch change {
+		case .insert(let item):
+			queue(item)
+		case .upsert(let item):
+			if items.contains(where: { $0.id == item.id }) {
+				replace(item)
+			} else {
+				queue(item)
+			}
+		case .replace(let item):
+			replace(item)
+		case .removePost(let id):
+			pendingLive.removeAll { $0.shows(post: id) }
+			// The item the reader is on stays: taking it away would move
+			// VoiceOver somewhere they didn't choose.
+			items.removeAll { $0.shows(post: id) && $0.id != readingID }
+		}
+	}
+
+	/// Brings in what live updates missed, like a quiet refresh, and lets
+	/// the list keep its place.
+	public func catchUp() async {
+		guard phase == .loaded else { return }
+		isCaughtUp = false
+		if await refresh(quiet: true) > 0 {
+			liveInsertions += 1
+		}
+	}
+
+	private func queue(_ item: Item) {
+		guard isCaughtUp, !hasUnreadAbovePending else { return }
+		pendingLive.append(item)
+		guard liveTask == nil else { return }
+		let delay = liveDelay
+		liveTask = Task { [weak self] in
+			try? await Task.sleep(for: delay)
+			guard !Task.isCancelled else { return }
+			self?.insertPendingLive()
+		}
+	}
+
+	private func insertPendingLive() {
+		liveTask = nil
+		// Moving the list while the refresh spinner shows leaves it stuck:
+		// try again once the refresh is over.
+		if isRefreshing, let next = pendingLive.popLast() {
+			queue(next)
+			return
+		}
+		let known = Set(items.map(\.id))
+		var seen = Set<String>()
+		// Newest first, like the rest of the list.
+		let fresh = pendingLive.reversed().filter { !known.contains($0.id) && seen.insert($0.id).inserted }
+		pendingLive = []
+		guard phase == .loaded, isCaughtUp, !fresh.isEmpty else { return }
+		items.insert(contentsOf: fresh, at: 0)
+		liveInsertions += 1
+	}
+
 	// MARK: Reading position
 
 	/// The post the person has reached (the top of what they're reading).
 	/// Saved once it stays put for a few seconds, so scrolling past posts
 	/// doesn't send a save for each one.
 	public func reached(_ id: String) {
+		readingID = id
 		guard source.saveReadPosition != nil, phase == .loaded else { return }
 		guard id != lastSavedPosition else {
 			// Back where the saved position already is: drop a save that was
@@ -276,6 +383,7 @@ public final class Timeline<Item: TimelineItem> {
 		items = page.items
 		older = page.next
 		newer = page.previous
+		isCaughtUp = true
 		olderProblem = nil
 		now = clock()
 		lastUpdated = now
@@ -300,19 +408,26 @@ public final class Timeline<Item: TimelineItem> {
 			let page = try await source.load(request)
 			let known = Set(items.map(\.id))
 			let fresh = page.items.filter { !known.contains($0.id) }
-			guard !fresh.isEmpty else { return added }
+			guard !fresh.isEmpty else {
+				isCaughtUp = true
+				return added
+			}
 			items.insert(contentsOf: fresh, at: 0)
 			added += fresh.count
 			// An empty page carries no Link header, so only move on when the
 			// server gave a new cursor.
 			guard let next = page.previous else {
 				newer = nil
+				isCaughtUp = true
 				return added
 			}
 			newer = next
 			request = .page(next)
 		}
-		guard startingOverWhenFarBehind else { return added }
+		guard startingOverWhenFarBehind else {
+			isCaughtUp = false
+			return added
+		}
 		let before = Set(items.map(\.id))
 		try await replaceWithNewest()
 		return items.count { !before.contains($0.id) }

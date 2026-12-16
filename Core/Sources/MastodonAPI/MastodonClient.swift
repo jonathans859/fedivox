@@ -7,8 +7,8 @@ import Foundation
 public struct MastodonClient: Sendable {
 	/// The server's origin, for example `https://example.social`.
 	public let instance: URL
-	private let accessToken: String?
-	private let userAgent: String?
+	let accessToken: String?
+	let userAgent: String?
 	private let transport: any HTTPTransport
 
 	public init(instance: URL, accessToken: String? = nil, userAgent: String? = nil, transport: any HTTPTransport) {

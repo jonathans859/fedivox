@@ -29,6 +29,7 @@ struct SettingsView: View {
 				}
 				.pickerStyle(.menu)
 				Toggle("Each link in a post as its own action", isOn: $settings.linksAsActions)
+				Toggle("Live updates", isOn: $settings.liveUpdates)
 			}
 			Section {
 				Text("Notifications")

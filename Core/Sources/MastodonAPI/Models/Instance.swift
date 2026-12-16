@@ -52,6 +52,13 @@ public struct Instance: Codable, Hashable, Sendable {
 		public var mediaAttachments: MediaAttachments?
 		public var polls: Polls?
 		public var translation: Translation?
+		public var urls: URLs?
+
+		public struct URLs: Codable, Hashable, Sendable {
+			/// Where live updates come from (`wss://…`), which can be
+			/// another host than the server's own.
+			@LenientURL public var streaming: URL?
+		}
 
 		public struct Accounts: Codable, Hashable, Sendable {
 			public var maxDisplayNameLength: Int?

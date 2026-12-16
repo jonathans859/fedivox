@@ -31,16 +31,24 @@ public final class AppSettings {
 		didSet { defaults.set(linksAsActions, forKey: Keys.linksAsActions) }
 	}
 
+	/// New posts and notifications arrive while the app is open, through
+	/// the server's streaming connection. Off, they come with a refresh.
+	public var liveUpdates: Bool {
+		didSet { defaults.set(liveUpdates, forKey: Keys.liveUpdates) }
+	}
+
 	@ObservationIgnored private let defaults: UserDefaults
 
 	enum Keys {
 		static let postActivation = "postActivation"
 		static let linksAsActions = "linksAsActions"
+		static let liveUpdates = "liveUpdates"
 	}
 
 	public init(defaults: UserDefaults = .standard) {
 		self.defaults = defaults
 		postActivation = PostActivation(rawValue: defaults.string(forKey: Keys.postActivation) ?? "") ?? .thread
 		linksAsActions = defaults.object(forKey: Keys.linksAsActions) as? Bool ?? true
+		liveUpdates = defaults.object(forKey: Keys.liveUpdates) as? Bool ?? true
 	}
 }
