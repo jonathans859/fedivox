@@ -71,8 +71,7 @@ private func exampleKeys() throws -> WebPushKeys {
 			salt: RelayedPush.base64URL("lngarbyKfMoi9Z75xYXmkg"),
 			keys: try exampleKeys()
 		)
-		let push = try MastodonPush.decode(plaintext)
-		#expect(push.title == "Amet favourited your post")
+		#expect(String(decoding: plaintext, as: UTF8.self) == #"{"title":"Amet favourited your post","body":"Hello"}"#)
 	}
 
 	@Test func otherKeysCantDecrypt() throws {
