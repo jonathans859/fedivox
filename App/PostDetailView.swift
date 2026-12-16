@@ -12,6 +12,8 @@ struct PostDetailView: View {
 	@State private var revealed: Bool
 	/// The screen opened from here: a profile, a list, another post.
 	@State private var route: Route?
+	/// Pictures full screen.
+	@State private var viewing: ViewerRequest?
 	/// The poll options chosen, before voting.
 	@State private var chosen: Set<Int> = []
 	@State private var voting = false
@@ -57,6 +59,7 @@ struct PostDetailView: View {
 		}
 		.task { await model.refresh() }
 		.routes($route, client: client)
+		.fullScreenCover(item: $viewing) { ImageViewer(request: $0) }
 	}
 	// MARK: The post
 
@@ -183,7 +186,7 @@ struct PostDetailView: View {
 			LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
 				ForEach(media) { attachment in
 					Button {
-						if let url = attachment.url { openURL(url) }
+						open(attachment, in: media)
 					} label: {
 						AttachmentPreview(attachment: attachment)
 					}
@@ -193,6 +196,19 @@ struct PostDetailView: View {
 				}
 			}
 		}
+	}
+
+	/// Pictures open in the viewer, paging through the post's pictures;
+	/// video and audio open in the browser as before.
+	private func open(_ attachment: PostDetail.Attachment, in media: [PostDetail.Attachment]) {
+		guard let url = attachment.url else { return }
+		guard !attachment.plays else {
+			openURL(url)
+			return
+		}
+		let pictures = media.filter { !$0.plays && $0.url != nil }
+		let images = pictures.compactMap { item in item.url.map { ViewerImage(url: $0, label: item.label) } }
+		viewing = ViewerRequest(images: images, start: pictures.firstIndex { $0.id == attachment.id } ?? 0)
 	}
 
 	@ViewBuilder

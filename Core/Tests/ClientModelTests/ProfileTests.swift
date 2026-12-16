@@ -164,3 +164,16 @@ private func account() throws -> Account {
 		#expect(model.label(for: try account(), settings: .default) == "Alice, user1")
 	}
 }
+
+@Suite struct ProfilePictureLabelTests {
+	@Test func readsTheOwnersDescription() {
+		#expect(ProfileDetail.label("Profile picture", description: "A cat in a hat") == "Profile picture: A cat in a hat.")
+		#expect(ProfileDetail.label("Header picture", description: " A beach! ") == "Header picture: A beach!")
+	}
+
+	@Test func saysWhenThereIsNone() {
+		#expect(ProfileDetail.label("Profile picture", description: nil) == "Profile picture, no description.")
+		#expect(ProfileDetail.label("Header picture", description: "  ") == "Header picture, no description.")
+	}
+}
+

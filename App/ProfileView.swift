@@ -10,6 +10,8 @@ struct ProfileView: View {
 	/// The screen opened from here: a post, another profile.
 	@State private var route: Route?
 	@State private var editing = false
+	/// The header or profile picture, full screen.
+	@State private var viewing: ViewerRequest?
 	/// How you and they are connected; nil on your own profile.
 	@State private var relationship: RelationshipModel?
 	@State private var confirmingBlock = false
@@ -98,36 +100,66 @@ struct ProfileView: View {
 				ShareMenu(url: detail.url)
 			}
 		}
+		.fullScreenCover(item: $viewing) { ImageViewer(request: $0) }
 		.sheet(isPresented: $editing) {
 			ProfileEditView(editor: ProfileEditor(client: client)) { model.show($0) }
 		}
 	}
 
-	/// The header image with the picture over its lower edge. Decorative.
+	/// The header image with the picture over its lower edge. Each opens
+	/// full screen, and VoiceOver reads each by its owner's description.
 	private func banner(_ detail: ProfileDetail) -> some View {
 		ZStack(alignment: .bottomLeading) {
 			Group {
 				if let header = detail.header {
-					AsyncImage(url: header) { phase in
-						if let image = phase.image {
-							image.resizable().scaledToFill()
-						} else {
-							Color.accentColor.opacity(0.15)
+					Button {
+						viewing = ViewerRequest(images: [ViewerImage(url: header, label: detail.headerLabel)])
+					} label: {
+						AsyncImage(url: header) { phase in
+							if let image = phase.image {
+								image.resizable().scaledToFill()
+							} else {
+								Color.accentColor.opacity(0.15)
+							}
 						}
+						.frame(height: 130)
+						.frame(maxWidth: .infinity)
+						.clipped()
+						.contentShape(Rectangle())
 					}
+					.buttonStyle(.plain)
+					.accessibilityLabel(detail.headerLabel)
+					.accessibilityAddTraits(.isImage)
 				} else {
 					Color.accentColor.opacity(0.15)
+						.frame(height: 130)
+						.frame(maxWidth: .infinity)
+						.accessibilityHidden(true)
 				}
 			}
-			.frame(height: 130)
-			.frame(maxWidth: .infinity)
-			.clipped()
 			.padding(.bottom, 40)
-			Avatar(url: detail.picture, initial: detail.initial, size: 84)
-				.overlay(Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 4))
+			if let picture = detail.picture {
+				Button {
+					viewing = ViewerRequest(images: [ViewerImage(url: picture, label: detail.pictureLabel)])
+				} label: {
+					avatar(detail)
+				}
+				.buttonStyle(.plain)
 				.padding(.leading)
+				.accessibilityLabel(detail.pictureLabel)
+				.accessibilityAddTraits(.isImage)
+			} else {
+				avatar(detail)
+					.padding(.leading)
+					.accessibilityHidden(true)
+			}
 		}
-		.accessibilityHidden(true)
+	}
+
+	private func avatar(_ detail: ProfileDetail) -> some View {
+		Avatar(url: detail.picture, initial: detail.initial, size: 84)
+			.overlay(Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 4))
+			.contentShape(Circle())
 	}
 
 	private func names(_ detail: ProfileDetail) -> some View {

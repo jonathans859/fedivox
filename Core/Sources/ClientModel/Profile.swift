@@ -22,6 +22,10 @@ public struct ProfileDetail: Sendable, Hashable {
 	public var url: URL?
 	public var picture: URL?
 	public var header: URL?
+	/// "Profile picture: A cat in a hat." or "Profile picture, no description."
+	public var pictureLabel: String
+	/// "Header picture: A beach at dusk." or "Header picture, no description."
+	public var headerLabel: String
 	public var initial: String
 
 	public struct Field: Sendable, Hashable {
@@ -83,7 +87,17 @@ public struct ProfileDetail: Sendable, Hashable {
 		url = account.url
 		picture = account.pictureURL
 		header = account.headerURL
+		pictureLabel = Self.label("Profile picture", description: account.avatarDescription)
+		headerLabel = Self.label("Header picture", description: account.headerDescription)
 		initial = name.first.map { String($0).uppercased() } ?? "?"
+	}
+
+	/// The picture's description as its owner wrote it, as a sentence.
+	static func label(_ kind: String, description: String?) -> String {
+		let text = (description ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !text.isEmpty else { return "\(kind), no description." }
+		let ends = text.last.map { ".!?".contains($0) } ?? false
+		return "\(kind): \(text)\(ends ? "" : ".")"
 	}
 }
 
