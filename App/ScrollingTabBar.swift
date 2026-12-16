@@ -63,43 +63,46 @@ private struct TabBarButton: View {
 	let action: () -> Void
 
 	var body: some View {
-		Button(action: action) {
-			VStack(spacing: 2) {
-				Image(systemName: item.systemImage)
-					.symbolVariant(selected ? .fill : .none)
-					.font(.title3)
-					.overlay(alignment: .topTrailing) {
-						if item.badge > 0 {
-							Text(item.badge > 99 ? "99+" : item.badge.formatted())
-								.font(.caption2.bold())
-								.foregroundStyle(.white)
-								.padding(.horizontal, 5)
-								.background(Capsule().fill(.red))
-								.offset(x: 12, y: -6)
-						}
+		VStack(spacing: 2) {
+			Image(systemName: item.systemImage)
+				.symbolVariant(selected ? .fill : .none)
+				.font(.title3)
+				.overlay(alignment: .topTrailing) {
+					if item.badge > 0 {
+						Text(item.badge > 99 ? "99+" : item.badge.formatted())
+							.font(.caption2.bold())
+							.foregroundStyle(.white)
+							.padding(.horizontal, 5)
+							// #CC0000: white on it is 5.9:1; system red fails.
+							.background(Capsule().fill(Color(red: 0.8, green: 0, blue: 0)))
+							.offset(x: 12, y: -6)
 					}
-				Text(item.title)
-					.font(.caption)
-					.fontWeight(selected ? .bold : .regular)
-					.lineLimit(1)
-			}
-			.padding(.vertical, 6)
-			.padding(.horizontal, 10)
-			.frame(minWidth: 72, maxWidth: .infinity, minHeight: 44)
-			.contentShape(Rectangle())
+				}
+			Text(item.title)
+				.font(.caption)
+				.fontWeight(selected ? .bold : .regular)
+				.lineLimit(1)
 		}
-		.buttonStyle(.plain)
+		.padding(.vertical, 6)
+		.padding(.horizontal, 10)
+		.frame(minWidth: 72, maxWidth: .infinity, minHeight: 44)
 		.foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+		.contentShape(Rectangle())
+		.onTapGesture(perform: action)
 		// Past this size the bar would push the content off the screen;
 		// long-pressing a tab shows it large, as in the system tab bar.
 		.dynamicTypeSize(...DynamicTypeSize.xxxLarge)
 		.accessibilityShowsLargeContentViewer {
 			Label(item.title, systemImage: item.systemImage)
 		}
+		// One element per tab, made here rather than from a Button: a
+		// Button without its button trait fell apart into loose texts.
+		.accessibilityElement(children: .ignore)
 		.accessibilityLabel(item.title)
 		.accessibilityValue(spokenValue)
-		.accessibilityRemoveTraits(.isButton)
 		.accessibilityAddTraits(selected ? .isSelected : [])
+		.accessibilityAction { action() }
+		.accessibilityRespondsToUserInteraction(true)
 		.accessibilityIdentifier("tab:\(item.id)")
 	}
 

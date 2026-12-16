@@ -41,13 +41,13 @@ final class AuditTests: XCTestCase {
 		XCTAssertTrue(name.waitForExistence(timeout: 10), "The profile opens")
 		try audit.run(on: app, screen: "Profile")
 
-		app.buttons["tab:notifications"].tap()
+		app.descendants(matching: .any)["tab:notifications"].tap()
 		let notification = app.descendants(matching: .any).matching(identifier: "post").firstMatch
 		XCTAssertTrue(app.navigationBars["Notifications"].waitForExistence(timeout: 10), "The notifications tab opens")
 		XCTAssertTrue(notification.waitForExistence(timeout: 10), "Notifications show")
 		try audit.run(on: app, screen: "Notifications")
 
-		app.buttons["tab:timelines"].tap()
+		app.descendants(matching: .any)["tab:timelines"].tap()
 		XCTAssertTrue(app.navigationBars["Timelines"].waitForExistence(timeout: 10), "The timelines tab opens")
 		XCTAssertTrue(app.buttons["Friends"].waitForExistence(timeout: 10), "Lists load")
 		try audit.run(on: app, screen: "Timelines")
@@ -55,7 +55,7 @@ final class AuditTests: XCTestCase {
 		XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "post").firstMatch.waitForExistence(timeout: 10), "Bookmarks show")
 		try audit.run(on: app, screen: "Bookmarks")
 
-		app.buttons["tab:settings"].tap()
+		app.descendants(matching: .any)["tab:settings"].tap()
 		XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), "The settings tab opens")
 		try audit.run(on: app, screen: "Settings")
 
