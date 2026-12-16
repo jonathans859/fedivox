@@ -75,6 +75,7 @@ struct SettingsView: View {
 				Button("Sign out of \(account.handle)", role: .destructive) {
 					confirmingSignOut = true
 				}
+				.foregroundStyle(Color.destructive)
 			}
 			Section {
 				Text(versionDescription)

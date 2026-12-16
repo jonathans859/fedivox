@@ -138,6 +138,7 @@ struct ProfileEditView: View {
 				editor.removeField(id)
 				AccessibilityNotification.Announcement("Field \(number) removed.").post()
 			}
+			.foregroundStyle(Color.destructive)
 		}
 	}
 

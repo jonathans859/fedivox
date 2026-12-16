@@ -272,9 +272,9 @@ struct PostDetailView: View {
 					.accessibilityAddTraits(.isButton)
 				}
 				if Interactions.canBoost(model.status) {
-					actionToggle(.boost, in: interactions, title: "Boost", systemImage: "arrow.2.squarepath", onImage: "arrow.2.squarepath", tint: .green)
+					actionToggle(.boost, in: interactions, title: "Boost", systemImage: "arrow.2.squarepath", onImage: "arrow.2.squarepath", tint: .boosted)
 				}
-				actionToggle(.favourite, in: interactions, title: "Favourite", systemImage: "star", onImage: "star.fill", tint: .orange)
+				actionToggle(.favourite, in: interactions, title: "Favourite", systemImage: "star", onImage: "star.fill", tint: .favourited)
 				actionToggle(.bookmark, in: interactions, title: "Bookmark", systemImage: "bookmark", onImage: "bookmark.fill", tint: .accentColor)
 			}
 			.font(.footnote)

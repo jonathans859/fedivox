@@ -27,6 +27,9 @@ struct ProfileView: View {
 		content
 			.navigationTitle("Profile")
 			.navigationBarTitleDisplayMode(.inline)
+			// The header picture shows through a clear bar and the title
+			// failed the contrast audit over it.
+			.toolbarBackground(.visible, for: .navigationBar)
 			.task { await model.load() }
 			.task(id: model.freshAccountID) { await loadRelationship() }
 			.routes($route, client: client)
@@ -179,7 +182,7 @@ struct ProfileView: View {
 					.foregroundStyle(field.url == nil ? Color.primary : Color.accentColor)
 				if field.verified {
 					Image(systemName: "checkmark.seal.fill")
-						.foregroundStyle(.green)
+						.foregroundStyle(Color.boosted)
 				}
 			}
 		}

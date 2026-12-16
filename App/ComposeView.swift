@@ -167,6 +167,7 @@ struct ComposeView: View {
 				model.removeAttachment(attachment.id)
 				AccessibilityNotification.Announcement("Picture \(number) removed.").post()
 			}
+			.foregroundStyle(Color.destructive)
 		}
 	}
 

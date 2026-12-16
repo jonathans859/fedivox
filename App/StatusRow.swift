@@ -228,11 +228,11 @@ struct StatusRow: View {
 			.buttonStyle(.borderless)
 			.disabled(compose == nil)
 			if Interactions.canBoost(status) {
-				countButton(.boost, count: shown.reblogsCount, isOn: shown.reblogged ?? false, systemImage: "arrow.2.squarepath", onImage: "arrow.2.squarepath", tint: .green)
+				countButton(.boost, count: shown.reblogsCount, isOn: shown.reblogged ?? false, systemImage: "arrow.2.squarepath", onImage: "arrow.2.squarepath", tint: .boosted)
 			} else {
 				count(shown.reblogsCount, systemImage: "lock")
 			}
-			countButton(.favourite, count: shown.favouritesCount, isOn: shown.favourited ?? false, systemImage: "star", onImage: "star.fill", tint: .orange)
+			countButton(.favourite, count: shown.favouritesCount, isOn: shown.favourited ?? false, systemImage: "star", onImage: "star.fill", tint: .favourited)
 			countButton(.bookmark, count: nil, isOn: shown.bookmarked ?? false, systemImage: "bookmark", onImage: "bookmark.fill", tint: .accentColor)
 		}
 		.font(.footnote)
