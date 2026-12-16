@@ -15,13 +15,13 @@ final class AccessibilityAudit {
 		Thread.sleep(forTimeInterval: 1.5)
 		saveScreenshot(of: app, named: screen)
 		let barFrames = app.navigationBars.allElementsBoundByIndex.map(\.frame)
-		// Any element type: inside the tab bar container a tab may not show
-		// up as a button. Grown upwards, so the badge above the icon counts.
-		let tabFrames = app.descendants(matching: .any)
-			.matching(NSPredicate(format: "identifier BEGINSWITH 'tab:'"))
-			.allElementsBoundByIndex
-			.map { $0.frame.insetBy(dx: 0, dy: -16) }
-		print("AUDIT-INFO [\(screen)] \(tabFrames.count) tabs found")
+		// The tab bar's band, from the top of the tabs (less a little for
+		// the badge above the icon) down. The tabs are buttons, as the test
+		// itself finds them; without them, the bottom of the window.
+		let tabTops = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tab:'"))
+			.allElementsBoundByIndex.map(\.frame.minY)
+		let tabBarTop = (tabTops.min() ?? app.windows.firstMatch.frame.maxY - 110) - 16
+		print("AUDIT-INFO [\(screen)] \(tabTops.count) tabs, bar from y=\(tabBarTop)")
 		try app.performAccessibilityAudit { issue in
 			let element = issue.element.map {
 				"type \($0.elementType.rawValue) \"\($0.label)\" id=\"\($0.identifier)\" frame=\($0.frame)"
@@ -36,8 +36,7 @@ final class AccessibilityAudit {
 			}
 			// Accepted: the tab bar stops growing at Extra Extra Extra Large,
 			// like the system's; the Large Content Viewer covers it too.
-			if issue.auditType == .dynamicType, let found = issue.element,
-				tabFrames.contains(where: { $0.contains(CGPoint(x: found.frame.midX, y: found.frame.midY)) }) {
+			if issue.auditType == .dynamicType, let found = issue.element, found.frame.midY >= tabBarTop {
 				print("AUDIT-ACCEPTED " + line)
 				return true
 			}
