@@ -10,10 +10,12 @@ struct SettingsView: View {
 	let appearance: PostAppearance
 	let versionDescription: String
 	let account: SignedInAccount
+	let accounts: AccountStore
+	let signIn: SignInModel
 	let client: MastodonClient
 	let push: PushModel
 	let sounds: NotificationSounds
-	let signOut: () async -> Void
+	let signOut: (SignedInAccount) async -> Void
 	@Environment(LocalFilters.self) private var localFilters
 
 	var body: some View {
@@ -49,7 +51,7 @@ struct SettingsView: View {
 				Label("Sounds", systemImage: "speaker.wave.2")
 			}
 			NavigationLink {
-				AccountSettingsView(account: account, client: client, signOut: signOut)
+				AccountSettingsView(account: account, accounts: accounts, signIn: signIn, client: client, signOut: signOut)
 			} label: {
 				Label("Account", systemImage: "person.crop.circle")
 			}
@@ -153,36 +155,66 @@ private struct SoundSettingsView: View {
 
 private struct AccountSettingsView: View {
 	let account: SignedInAccount
+	let accounts: AccountStore
+	let signIn: SignInModel
 	let client: MastodonClient
-	let signOut: () async -> Void
-	@State private var confirmingSignOut = false
+	let signOut: (SignedInAccount) async -> Void
+	@State private var signingOut: SignedInAccount?
+	@Environment(\.feedback) private var feedback
 
 	var body: some View {
 		Form {
-			LabeledContent("Signed in as") {
-				Text(account.handle)
-					.foregroundStyle(.primary)
+			Section {
+				Text("Accounts")
+					.font(.headline)
+					.accessibilityAddTraits(.isHeader)
+				// The one in use, then the others to switch to.
+				ForEach(accounts.accounts) { other in
+					if other.id == account.id {
+						LabeledContent(other.handle) {
+							Text("In use")
+								.foregroundStyle(.primary)
+						}
+						.accessibilityAction(named: "Sign out") { signingOut = other }
+					} else {
+						Button("Switch to \(other.handle)") {
+							feedback?.done()
+							try? accounts.switchTo(other.id)
+						}
+						.accessibilityAction(named: "Sign out") { signingOut = other }
+					}
+				}
+				NavigationLink("Add an account") {
+					SignInView(model: signIn, addingAnotherAccount: true)
+				}
 			}
-			NavigationLink("Follow requests") {
-				AccountListView(title: "Follow requests", model: .followRequests(client: client), client: client, actions: [.accept(client), .decline(client)])
-			}
-			NavigationLink("Muted people") {
-				AccountListView(title: "Muted people", model: .hidden(.unmute, client: client), client: client, actions: [.unmute(client)])
-			}
-			NavigationLink("Blocked people") {
-				AccountListView(title: "Blocked people", model: .hidden(.unblock, client: client), client: client, actions: [.unblock(client)])
-			}
-			NavigationLink("Followed hashtags") {
-				FollowedHashtagsView(client: client)
+			Section {
+				NavigationLink("Follow requests") {
+					AccountListView(title: "Follow requests", model: .followRequests(client: client), client: client, actions: [.accept(client), .decline(client)])
+				}
+				NavigationLink("Muted people") {
+					AccountListView(title: "Muted people", model: .hidden(.unmute, client: client), client: client, actions: [.unmute(client)])
+				}
+				NavigationLink("Blocked people") {
+					AccountListView(title: "Blocked people", model: .hidden(.unblock, client: client), client: client, actions: [.unblock(client)])
+				}
+				NavigationLink("Followed hashtags") {
+					FollowedHashtagsView(client: client)
+				}
 			}
 			Button("Sign out of \(account.handle)", role: .destructive) {
-				confirmingSignOut = true
+				signingOut = account
 			}
 			.foregroundStyle(Color.destructive)
 		}
-		.confirmationDialog("Sign out of \(account.handle)?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
+		.confirmationDialog("Sign out of \(signingOut?.handle ?? "")?", isPresented: Binding(
+			get: { signingOut != nil },
+			set: { if !$0 { signingOut = nil } }
+		), titleVisibility: .visible) {
 			Button("Sign out", role: .destructive) {
-				Task { await signOut() }
+				if let leaving = signingOut {
+					Task { await signOut(leaving) }
+				}
 			}
 		}
 		.navigationTitle("Account")

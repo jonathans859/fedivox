@@ -126,6 +126,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 	private func respond(action: String, text: String?, notificationID: String?, subscriptionID: String?) async {
 		guard let reaction = NotificationReaction(actionIdentifier: action, text: text) else {
 			if action == UNNotificationDefaultActionIdentifier {
+				// Opens on the account it was for.
+				if let account = services.account(forPushSubscription: subscriptionID), account.id != services.accounts.current?.id {
+					try? services.accounts.switchTo(account.id)
+				}
 				services.pendingTab = AppTab.notifications.id
 			}
 			return
