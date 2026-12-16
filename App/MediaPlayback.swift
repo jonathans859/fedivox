@@ -7,7 +7,7 @@ import UIKit
 /// the escape gesture work with VoiceOver. GIFs loop, as on the web.
 /// Hold it while it plays: it puts the audio session back when closed.
 @MainActor
-final class MediaPlayback: NSObject, AVPlayerViewControllerDelegate {
+final class MediaPlayback: NSObject, @MainActor AVPlayerViewControllerDelegate {
 	private let player: AVQueuePlayer
 	private var looper: AVPlayerLooper?
 	private let previousCategory: AVAudioSession.Category
