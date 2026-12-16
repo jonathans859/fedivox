@@ -22,7 +22,7 @@ struct DirectMessagesScreen: View {
 				let notice = timeline.notice(for: conversation, settings: appearance?.text ?? .default)
 				StatusRow(
 					status: status,
-					label: timeline.label(for: conversation, templates: appearance?.templates ?? .default, settings: appearance?.labelSettings ?? .default),
+					label: timeline.label(for: conversation, templates: appearance?.templates ?? .default, settings: appearance?.text ?? .default),
 					summary: timeline.summary(for: status, settings: appearance?.text ?? .default),
 					notice: notice.isEmpty ? nil : StatusRow.Notice(line: notice, systemImage: "envelope", time: ""),
 					navigate: { route in

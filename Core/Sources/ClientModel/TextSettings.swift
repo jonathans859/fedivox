@@ -5,15 +5,6 @@ public struct TextSettings: Sendable, Hashable, Codable {
 	public var contentWarnings: ContentWarningDisplay
 	public var emojiInNames: EmojiInNames
 	public var order: TimelineOrder
-	/// Marks the post's own words in labels, so the app can have VoiceOver
-	/// read them in the post's language. Not saved: it follows
-	/// `PostLanguageReading`.
-	public var marksPostText = false
-
-	enum CodingKeys: String, CodingKey {
-		case timeFormat, contentWarnings, emojiInNames, order
-	}
-
 	public init(
 		timeFormat: TimeFormat = .relative,
 		contentWarnings: ContentWarningDisplay = .warningOnly,

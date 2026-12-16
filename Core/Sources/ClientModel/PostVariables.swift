@@ -79,8 +79,8 @@ public enum PostVariables {
 		let text = PostText(html: shown.content, mentions: shown.mentions, hidingQuoteFallback: showsQuote).text
 		let warning = shown.spoilerText.trimmingCharacters(in: .whitespacesAndNewlines)
 		let hidden = !warning.isEmpty && settings.contentWarnings == .warningOnly
-		values["content_warning"] = .text(PostLanguageMarks.mark(settings.contentWarnings == .textOnly ? "" : warning, if: settings.marksPostText))
-		values["text"] = .text(PostLanguageMarks.mark(hidden ? "" : text, if: settings.marksPostText))
+		values["content_warning"] = .text(settings.contentWarnings == .textOnly ? "" : warning)
+		values["text"] = .text(hidden ? "" : text)
 		values["text_hidden"] = .flag(hidden)
 
 		let relative = SpokenText.relativeTime(shown.createdAt, in: environment)

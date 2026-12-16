@@ -20,3 +20,13 @@ import Testing
 		#expect(try JSONDecoder().decode(TextSettings.self, from: json).order == .oldestFirst)
 	}
 }
+
+struct ReadingLanguageTests {
+	@Test func switchesOnlyForOtherLanguages() {
+		#expect(readingLanguage(of: "de", device: "en") == "de")
+		#expect(readingLanguage(of: "en", device: "en") == nil)
+		#expect(readingLanguage(of: "pt-BR", device: "pt") == nil)
+		#expect(readingLanguage(of: nil, device: "en") == nil)
+		#expect(readingLanguage(of: "", device: "en") == nil)
+	}
+}

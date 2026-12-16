@@ -104,7 +104,7 @@ struct ThreadView: View {
 	private func row(_ entry: Entry) -> some View {
 		let row = StatusRow(
 			status: entry.status,
-			label: model.label(for: entry.status, templates: appearance?.templates ?? .default, settings: appearance?.labelSettings ?? .default),
+			label: model.label(for: entry.status, templates: appearance?.templates ?? .default, settings: appearance?.text ?? .default),
 			summary: model.summary(for: entry.status, settings: appearance?.text ?? .default),
 			inThread: true,
 			isCurrent: entry.isCurrent

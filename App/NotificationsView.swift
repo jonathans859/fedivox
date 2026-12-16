@@ -38,7 +38,7 @@ struct NotificationList: View {
 
 	var body: some View {
 		TimelineList(timeline: timeline, client: client, emptyImage: "bell") { notification, navigate in
-			let label = timeline.label(for: notification, templates: appearance?.templates ?? .default, settings: appearance?.labelSettings ?? .default)
+			let label = timeline.label(for: notification, templates: appearance?.templates ?? .default, settings: appearance?.text ?? .default)
 			let summary = timeline.summary(for: notification, settings: appearance?.text ?? .default)
 			if let status = notification.status, let post = summary.post {
 				// About a post: the post's row, with who did what above it,

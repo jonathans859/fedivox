@@ -13,17 +13,9 @@ public final class PostAppearance {
 
 	public private(set) var templates: PostTemplates
 
-	/// Whether VoiceOver reads posts in their own language.
-	public var postLanguage: PostLanguageReading {
-		didSet { defaults.set(postLanguage.rawValue, forKey: Keys.postLanguage) }
-	}
-
-	/// The text options for building labels: with the post's words marked
-	/// when only they are read in the post's language.
-	public var labelSettings: TextSettings {
-		var settings = text
-		settings.marksPostText = postLanguage == .text
-		return settings
+	/// Whether VoiceOver reads each post in the language it's tagged with.
+	public var readsPostLanguage: Bool {
+		didSet { defaults.set(readsPostLanguage, forKey: Keys.readsPostLanguage) }
 	}
 
 	@ObservationIgnored private let defaults: UserDefaults
@@ -31,7 +23,7 @@ public final class PostAppearance {
 	enum Keys {
 		static let text = "textSettings"
 		static let templates = "postTemplates"
-		static let postLanguage = "postLanguage"
+		static let readsPostLanguage = "readsPostLanguage"
 	}
 
 	public init(defaults: UserDefaults = .standard) {
@@ -45,7 +37,7 @@ public final class PostAppearance {
 			}
 		}
 		templates = PostTemplates(definitions)
-		postLanguage = PostLanguageReading(rawValue: defaults.string(forKey: Keys.postLanguage) ?? "") ?? .off
+		readsPostLanguage = defaults.bool(forKey: Keys.readsPostLanguage)
 	}
 
 	public func set(_ definition: TemplateDefinition, for kind: TemplateKind) {
