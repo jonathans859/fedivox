@@ -15,6 +15,8 @@ final class AppServices {
 	let settings: AppSettings
 	/// How posts read: the text options and templates.
 	let appearance = PostAppearance()
+	/// Filters kept on this device only.
+	let localFilters = LocalFilters()
 	/// Set while Settings records a shortcut.
 	let shortcutRecording = ShortcutRecording()
 	/// The sounds and vibrations for the person's own actions.

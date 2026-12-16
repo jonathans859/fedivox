@@ -2,9 +2,29 @@ import ClientModel
 import MastodonAPI
 import SwiftUI
 
-/// Settings › Filters: your server's filters. Each row opens it for
+/// Settings › Filters: where your filters are kept.
+struct FilterPlacesView: View {
+	let client: MastodonClient
+	let local: LocalFilters
+
+	var body: some View {
+		List {
+			NavigationLink("On your server") {
+				FiltersView(manager: FilterManager(client: client), title: "Server filters")
+			}
+			NavigationLink("On this device") {
+				FiltersView(manager: FilterManager(services: local.services), title: "Filters on this device")
+			}
+		}
+		.navigationTitle("Filters")
+		.navigationBarTitleDisplayMode(.inline)
+	}
+}
+
+/// Filters, on your server or this device. Each row opens it for
 /// editing; Delete is an action on it.
 struct FiltersView: View {
+	let title: String
 	@State private var manager: FilterManager
 	@State private var editing: EditRequest?
 	@State private var deleting: Filter?
@@ -17,13 +37,14 @@ struct FiltersView: View {
 		let filter: Filter?
 	}
 
-	init(client: MastodonClient) {
-		_manager = State(initialValue: FilterManager(client: client))
+	init(manager: FilterManager, title: String) {
+		self.title = title
+		_manager = State(initialValue: manager)
 	}
 
 	var body: some View {
 		content
-			.navigationTitle("Filters")
+			.navigationTitle(title)
 			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
 				ToolbarItem(placement: .topBarTrailing) {

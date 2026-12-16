@@ -8,6 +8,8 @@ public protocol TimelineItem: Identifiable, Sendable where ID == String {
 	func shows(post id: String) -> Bool
 	/// Your filters that matched it.
 	var filterResults: [FilterResult] { get }
+	/// The post your own filters look at, if it has one.
+	var filteredStatus: Status? { get }
 }
 
 extension TimelineItem {
@@ -18,10 +20,17 @@ extension Status: TimelineItem {
 	public func shows(post id: String) -> Bool {
 		self.id == id || reblog?.value.id == id
 	}
+
+	public var filteredStatus: Status? { self }
 }
 
-extension MastodonNotification: TimelineItem {}
-extension Conversation: TimelineItem {}
+extension MastodonNotification: TimelineItem {
+	public var filteredStatus: Status? { status }
+}
+
+extension Conversation: TimelineItem {
+	public var filteredStatus: Status? { lastStatus }
+}
 
 /// What a live event does to a timeline.
 public enum LiveChange<Item: TimelineItem>: Sendable {

@@ -14,6 +14,7 @@ struct SettingsView: View {
 	let push: PushModel
 	let sounds: NotificationSounds
 	let signOut: () async -> Void
+	@Environment(LocalFilters.self) private var localFilters
 
 	var body: some View {
 		List {
@@ -33,7 +34,7 @@ struct SettingsView: View {
 				Label("Notifications", systemImage: "bell")
 			}
 			NavigationLink {
-				FiltersView(client: client)
+				FilterPlacesView(client: client, local: localFilters)
 			} label: {
 				Label("Filters", systemImage: "line.3.horizontal.decrease.circle")
 			}

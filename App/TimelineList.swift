@@ -34,6 +34,7 @@ struct TimelineList<Item: TimelineItem, Row: View>: View {
 	@Environment(\.scenePhase) private var scenePhase
 	@Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 	@Environment(LiveUpdates.self) private var live: LiveUpdates?
+	@Environment(LocalFilters.self) private var localFilters: LocalFilters?
 	@Environment(\.feedback) private var feedback
 
 	/// Coming back after this long refreshes the timeline.
@@ -95,7 +96,7 @@ struct TimelineList<Item: TimelineItem, Row: View>: View {
 	private var list: some View {
 		ScrollViewReader { proxy in
 			List {
-				ForEach(timeline.shownItems, id: \.id) { item in
+				ForEach(timeline.shownItems(local: localFilters), id: \.id) { item in
 					row(item) {
 						openedFrom = item.id
 						route = $0
@@ -104,13 +105,13 @@ struct TimelineList<Item: TimelineItem, Row: View>: View {
 						.accessibilityFocused($focusedPost, equals: item.id)
 						.onAppear {
 							visibleIDs.insert(item.id)
-							if item.id == timeline.shownItems.last?.id {
+							if item.id == timeline.shownItems(local: localFilters).last?.id {
 								Task { await timeline.loadOlder() }
 							}
 						}
 						.onDisappear { visibleIDs.remove(item.id) }
 						.environment(\.postCommand, command?.target == item.id ? command : nil)
-						.environment(\.filterWarning, timeline.verdict(for: item).warning)
+						.environment(\.filterWarning, timeline.verdict(for: item, local: localFilters).warning)
 				}
 				footer
 			}

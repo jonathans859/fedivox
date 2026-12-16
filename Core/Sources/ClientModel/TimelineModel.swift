@@ -26,14 +26,17 @@ public final class Timeline<Item: TimelineItem> {
 
 	/// The items to list: those your filters hide where this timeline is
 	/// shown are left out. They stay in `items`, which paging relies on.
-	public var shownItems: [Item] {
+	public var shownItems: [Item] { shownItems(local: nil) }
+
+	/// The items your filters, and this device's, don't hide here.
+	public func shownItems(local: LocalFilters?) -> [Item] {
 		guard source.filterContext != nil else { return items }
-		return items.filter { verdict(for: $0) != .hide }
+		return items.filter { verdict(for: $0, local: local) != .hide }
 	}
 
-	/// What your filters say about an item here.
-	public func verdict(for item: Item) -> FilterVerdict {
-		FilterVerdict(item.filterResults, in: source.filterContext, now: now)
+	/// What your filters, and this device's, say about an item here.
+	public func verdict(for item: Item, local: LocalFilters? = nil) -> FilterVerdict {
+		FilterVerdict(item.filterResults(with: local), in: source.filterContext, now: now)
 	}
 	public private(set) var phase = Phase.initial
 	public private(set) var isLoadingOlder = false

@@ -34,6 +34,7 @@ struct RootView: View {
 		.environment(\.signedInAccountID, services.accounts.current?.accountID)
 		.environment(\.feedback, services.feedback)
 		.environment(services.appearance)
+		.environment(services.localFilters)
 		.environment(services.shortcutRecording)
 		.environment(\.compose, services.accounts.current == nil ? nil : ComposeAction { composing = $0 })
 		.environment(\.shortcutsActive, composing == nil)
@@ -98,6 +99,7 @@ private struct MainTabs: View {
 				.environment(live)
 				.environment(\.feedback, services.feedback)
 				.environment(services.appearance)
+				.environment(services.localFilters)
 				.environment(services.shortcutRecording)
 			)
 		}

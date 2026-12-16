@@ -8,6 +8,7 @@ import SwiftUI
 /// Activating any post opens its details.
 struct ThreadView: View {
 	@Environment(PostAppearance.self) private var appearance: PostAppearance?
+	@Environment(LocalFilters.self) private var localFilters: LocalFilters?
 	@State private var model: PostDetailModel
 	@State private var route: Route?
 	@State private var threadLoaded = false
@@ -64,14 +65,14 @@ struct ThreadView: View {
 	/// The thread, without the replies and parents your filters hide in
 	/// conversations. The post it was opened for always shows.
 	private var entries: [Entry] {
-		let shown = { (status: Status) in Self.verdict(for: status) != .hide }
+		let shown = { (status: Status) in verdict(for: status) != .hide }
 		return model.ancestors.filter(shown).map { Entry(id: $0.id, status: $0) }
 			+ [Entry(id: Self.currentID, status: model.status)]
 			+ model.descendants.filter(shown).map { Entry(id: $0.id, status: $0) }
 	}
 
-	private static func verdict(for status: Status) -> FilterVerdict {
-		FilterVerdict(status.filterResults, in: .thread, now: Date())
+	private func verdict(for status: Status) -> FilterVerdict {
+		FilterVerdict(status.filterResults(with: localFilters), in: .thread, now: Date())
 	}
 
 	private var list: some View {
@@ -122,7 +123,7 @@ struct ThreadView: View {
 		.background(entry.isCurrent ? Color.accentColor.opacity(0.08) : Color.clear)
 		.accessibilityFocused($focusedEntry, equals: entry.id)
 		.environment(\.postCommand, command?.target == entry.id ? command : nil)
-		.environment(\.filterWarning, entry.isCurrent ? nil : Self.verdict(for: entry.status).warning)
+		.environment(\.filterWarning, entry.isCurrent ? nil : verdict(for: entry.status).warning)
 		if entry.isCurrent {
 			// Rows are built lazily, so the post's row asks for VoiceOver
 			// itself when it exists, rather than the list when it appears.

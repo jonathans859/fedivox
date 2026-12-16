@@ -471,6 +471,7 @@ private struct RelationshipControls: View {
 /// Someone's posts, page by page.
 private struct PostsList: View {
 	@Environment(PostAppearance.self) private var appearance: PostAppearance?
+	@Environment(LocalFilters.self) private var localFilters: LocalFilters?
 	let posts: TimelineModel
 	let navigate: (Route) -> Void
 
@@ -493,7 +494,7 @@ private struct PostsList: View {
 				Text(posts.emptyMessage)
 					.padding()
 			}
-			ForEach(posts.shownItems, id: \.id) { status in
+			ForEach(posts.shownItems(local: localFilters), id: \.id) { status in
 				StatusRow(
 					status: status,
 					label: posts.label(for: status, templates: appearance?.templates ?? .default, settings: appearance?.text ?? .default),
@@ -501,9 +502,9 @@ private struct PostsList: View {
 					navigate: navigate
 				)
 				.padding(.horizontal)
-				.environment(\.filterWarning, posts.verdict(for: status).warning)
+				.environment(\.filterWarning, posts.verdict(for: status, local: localFilters).warning)
 				.onAppear {
-					if status.id == posts.shownItems.last?.id {
+					if status.id == posts.shownItems(local: localFilters).last?.id {
 						Task { await posts.loadOlder() }
 					}
 				}
