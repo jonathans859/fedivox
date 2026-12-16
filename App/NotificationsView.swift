@@ -27,6 +27,15 @@ struct NotificationsView: View {
 			.onChange(of: timeline.items.first?.id) { Task { await unread.refresh() } }
 			.navigationTitle("Notifications")
 			.tabToolbar()
+			.toolbar {
+				ToolbarItem(placement: .topBarLeading) {
+					NavigationLink {
+						MessageRequestsView(client: client)
+					} label: {
+						Label("Message requests", systemImage: "tray")
+					}
+				}
+			}
 	}
 }
 
