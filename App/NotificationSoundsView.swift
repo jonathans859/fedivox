@@ -32,6 +32,8 @@ final class NotificationSounds {
 struct NotificationSoundsView: View {
 	let sounds: NotificationSounds
 
+	private static let credit = URL(string: "https://notificationsounds.com") ?? URL(filePath: "/")
+
 	var body: some View {
 		Form {
 			ForEach(PushModel.kinds, id: \.self) { kind in
@@ -45,6 +47,10 @@ struct NotificationSoundsView: View {
 						Text(PushModel.title(for: kind))
 					}
 				}
+			}
+			Section {
+				// CC BY 4.0 asks for credit with a link.
+				Link("Sounds from notificationsounds.com, CC BY 4.0", destination: Self.credit)
 			}
 		}
 		.navigationTitle("Notification sounds")

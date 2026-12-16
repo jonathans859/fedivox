@@ -16,27 +16,27 @@ public struct PushSound: Hashable, Sendable, Identifiable {
 	public static let system = PushSound(id: "default", name: "iPhone notification sound")
 	public static let silent = PushSound(id: "none", name: "No sound")
 
-	/// The app's own, from Kenney's Interface Sounds (CC0).
+	/// The app's own, picked by ear from notificationsounds.com (CC BY 4.0,
+	/// credited in Settings and the README), peaks evened out to -1 dBFS.
 	public static let bundled: [PushSound] = [
-		PushSound(id: "chime-1", name: "Chime 1"),
-		PushSound(id: "chime-2", name: "Chime 2"),
-		PushSound(id: "chime-3", name: "Chime 3"),
-		PushSound(id: "chime-4", name: "Chime 4"),
-		PushSound(id: "glass", name: "Glass"),
-		PushSound(id: "glass-long", name: "Glass, long"),
-		PushSound(id: "bong", name: "Bong"),
-		PushSound(id: "pluck-1", name: "Pluck 1"),
-		PushSound(id: "pluck-2", name: "Pluck 2"),
-		PushSound(id: "drop-1", name: "Drop 1"),
-		PushSound(id: "drop-2", name: "Drop 2"),
-		PushSound(id: "question-1", name: "Question 1"),
-		PushSound(id: "question-2", name: "Question 2"),
-		PushSound(id: "rise-1", name: "Rise 1"),
-		PushSound(id: "rise-2", name: "Rise 2"),
-		PushSound(id: "fall", name: "Fall"),
-		PushSound(id: "select-long", name: "Select, long"),
-		PushSound(id: "switch", name: "Switch"),
-		PushSound(id: "open", name: "Open"),
+		PushSound(id: "abduction", name: "Abduction"),
+		PushSound(id: "accomplished", name: "Accomplished"),
+		PushSound(id: "appointed", name: "Appointed"),
+		PushSound(id: "bubbling-up", name: "Bubbling up"),
+		PushSound(id: "buzzy", name: "Buzzy"),
+		PushSound(id: "checked-off", name: "Checked off"),
+		PushSound(id: "cheerful", name: "Cheerful"),
+		PushSound(id: "come-here", name: "Come here"),
+		PushSound(id: "communication-channel", name: "Communication channel"),
+		PushSound(id: "direct", name: "Direct"),
+		PushSound(id: "for-sure", name: "For sure"),
+		PushSound(id: "jokingly", name: "Jokingly"),
+		PushSound(id: "just-maybe", name: "Just maybe"),
+		PushSound(id: "microbounce", name: "Microbounce"),
+		PushSound(id: "robot", name: "Robot can't believe his eyes"),
+		PushSound(id: "salient", name: "Salient"),
+		PushSound(id: "wind-up-1", name: "Wind up 1"),
+		PushSound(id: "wind-up-4", name: "Wind up 4"),
 	]
 
 	/// Everything a kind of notification can be set to, in the order offered.
@@ -59,20 +59,24 @@ public struct PushSoundChoices: Codable, Equatable, Sendable {
 	/// A different sound per kind out of the box, so they can be told
 	/// apart without looking.
 	public static let defaults: [String: String] = [
-		"mention": "chime-2",
-		"quote": "chime-3",
-		"status": "drop-1",
-		"reblog": "pluck-2",
-		"favourite": "glass",
-		"follow": "bong",
-		"follow_request": "question-1",
-		"poll": "rise-1",
-		"update": "switch",
+		"mention": "salient",
+		"quote": "just-maybe",
+		"status": "bubbling-up",
+		"reblog": "wind-up-1",
+		"favourite": "cheerful",
+		"follow": "appointed",
+		"follow_request": "come-here",
+		"poll": "checked-off",
+		"update": "for-sure",
 	]
 
+	/// A choice naming a sound the app no longer has plays the kind's
+	/// default instead.
 	public func sound(for kind: String) -> PushSound {
-		let id = byKind[kind] ?? Self.defaults[kind] ?? PushSound.system.id
-		return PushSound.named(id) ?? .system
+		if let id = byKind[kind], let sound = PushSound.named(id) {
+			return sound
+		}
+		return PushSound.named(Self.defaults[kind] ?? "") ?? .system
 	}
 
 	public mutating func set(_ sound: PushSound, for kind: String) {

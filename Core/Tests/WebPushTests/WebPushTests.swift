@@ -128,9 +128,10 @@ private func exampleKeys() throws -> WebPushKeys {
 		#expect(decoded.sound(for: "favourite").fileName == nil)
 	}
 
-	@Test func aRemovedSoundFallsBackToTheSystemOne() {
-		let choices = PushSoundChoices(byKind: ["mention": "gone"])
-		#expect(choices.sound(for: "mention") == .system)
+	@Test func aRemovedSoundFallsBackToTheDefault() {
+		let choices = PushSoundChoices(byKind: ["mention": "glass", "admin.report": "gone"])
+		#expect(choices.sound(for: "mention").id == PushSoundChoices.defaults["mention"])
+		#expect(choices.sound(for: "admin.report") == .system)
 	}
 
 	@Test func everyDefaultIsABundledSound() {
