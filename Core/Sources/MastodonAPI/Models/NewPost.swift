@@ -9,8 +9,11 @@ public struct NewPost: Sendable, Equatable {
 	public var language: String?
 	/// Uploaded media, in order.
 	public var mediaIDs: [String]
+	/// The post this one quotes (Mastodon 4.5 and later).
+	public var quotedStatusID: String?
 
-	public init(text: String, inReplyToID: String? = nil, visibility: Visibility = .public, spoilerText: String = "", language: String? = nil, mediaIDs: [String] = []) {
+	public init(text: String, inReplyToID: String? = nil, visibility: Visibility = .public, spoilerText: String = "", language: String? = nil, mediaIDs: [String] = [], quotedStatusID: String? = nil) {
+		self.quotedStatusID = quotedStatusID
 		self.text = text
 		self.inReplyToID = inReplyToID
 		self.visibility = visibility
@@ -32,6 +35,9 @@ public struct NewPost: Sendable, Equatable {
 		}
 		for id in mediaIDs {
 			fields.append(("media_ids[]", id))
+		}
+		if let quotedStatusID {
+			fields.append(("quoted_status_id", quotedStatusID))
 		}
 		return fields
 	}

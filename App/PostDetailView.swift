@@ -274,6 +274,20 @@ struct PostDetailView: View {
 				if Interactions.canBoost(model.status) {
 					actionToggle(.boost, in: interactions, title: "Boost", systemImage: "arrow.2.squarepath", onImage: "arrow.2.squarepath", tint: .boosted)
 				}
+				if let compose, model.status.quotePermission != .none {
+					Button { compose(quoting: model.status) } label: {
+						VStack(spacing: 4) {
+							Image(systemName: "quote.bubble")
+							Text("Quote")
+						}
+						.frame(maxWidth: .infinity, minHeight: 44)
+						.contentShape(Rectangle())
+					}
+					.buttonStyle(.plain)
+					.accessibilityElement(children: .ignore)
+					.accessibilityLabel("Quote")
+					.accessibilityAddTraits(.isButton)
+				}
 				actionToggle(.favourite, in: interactions, title: "Favourite", systemImage: "star", onImage: "star.fill", tint: .favourited)
 				actionToggle(.bookmark, in: interactions, title: "Bookmark", systemImage: "bookmark", onImage: "bookmark.fill", tint: .accentColor)
 			}

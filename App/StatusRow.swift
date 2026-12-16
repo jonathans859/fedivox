@@ -45,7 +45,7 @@ struct StatusRow: View {
 			.accessibilityAction(.default) { navigate(opens) }
 			// Named actions are the only VoiceOver path. They're listed in
 			// reverse order of declaration, so this reads: Reply, Boost,
-			// Favourite, Bookmark, View details or View thread (whichever
+			// Quote (when allowed), Favourite, Bookmark, View details or View thread (whichever
 			// activating doesn't do; neither in a thread), View profile, then
 			// each link, mention and hashtag in the text ("Open @alice",
 			// "Open #swift", "Open example.com/page"), Open in browser, Copy
@@ -69,6 +69,9 @@ struct StatusRow: View {
 				if let interactions {
 					Button(Interaction.bookmark.actionName(isOn: interactions.isOn(.bookmark, for: status))) { act(.bookmark) }
 					Button(Interaction.favourite.actionName(isOn: interactions.isOn(.favourite, for: status))) { act(.favourite) }
+					if let compose, status.quotePermission != .none {
+						Button("Quote") { compose(quoting: status) }
+					}
 					if Interactions.canBoost(status) {
 						Button(Interaction.boost.actionName(isOn: interactions.isOn(.boost, for: status))) { act(.boost) }
 					}
@@ -87,6 +90,9 @@ struct StatusRow: View {
 					if let interactions {
 						if Interactions.canBoost(status) {
 							Button(Interaction.boost.actionName(isOn: interactions.isOn(.boost, for: status))) { act(.boost) }
+						}
+						if let compose, status.quotePermission != .none {
+							Button("Quote") { compose(quoting: status) }
 						}
 						Button(Interaction.favourite.actionName(isOn: interactions.isOn(.favourite, for: status))) { act(.favourite) }
 						Button(Interaction.bookmark.actionName(isOn: interactions.isOn(.bookmark, for: status))) { act(.bookmark) }

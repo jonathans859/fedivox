@@ -1,5 +1,7 @@
 import Foundation
 import MastodonAPI
+import Synchronization
+import TestFixtures
 import Testing
 @testable import ClientModel
 
@@ -85,5 +87,38 @@ import Testing
 		#expect(!model.suggestions.isEmpty)
 		model.cursorMoved(to: 8)
 		#expect(model.suggestions.isEmpty)
+	}
+}
+
+@MainActor
+@Suite struct QuoteTests {
+	private func status(_ approval: String?) throws -> Status {
+		var json = try JSONSerialization.jsonObject(with: TestFixtures.data("status")) as? [String: Any] ?? [:]
+		json["quote_approval"] = approval.map { ["automatic": ["public"], "manual": [], "current_user": $0] }
+		return try MastodonJSON.decoder().decode(Status.self, from: JSONSerialization.data(withJSONObject: json))
+	}
+
+	@Test func readsWhetherYouMayQuote() throws {
+		#expect(try status("automatic").quotePermission == .automatic)
+		#expect(try status("manual").quotePermission == .manual)
+		#expect(try status("denied").quotePermission == .none)
+		#expect(try status(nil).quotePermission == .none)
+	}
+
+	@Test func sendsTheQuotedPost() async throws {
+		let quoted = try status("manual")
+		let sent = Mutex<NewPost?>(nil)
+		let model = ComposeModel(quoting: quoted, ownAcct: "me", services: ComposeModel.Services(
+			publish: { post, _ in
+				sent.withLock { $0 = post }
+				return quoted
+			},
+			limits: { throw MastodonError.offline }
+		))
+		#expect(model.title.hasPrefix("Quote "))
+		#expect(model.quoteNote?.contains("approves quotes first") == true)
+		model.text = "Look at this"
+		_ = await model.send()
+		#expect(sent.withLock { $0 }?.quotedStatusID == quoted.id)
 	}
 }

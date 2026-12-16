@@ -3,13 +3,17 @@ import MastodonAPI
 import PhotosUI
 import SwiftUI
 
-/// Opens the writing screen, for a new post (nil) or a reply. Set by
+/// Opens the writing screen, for a new post, a reply or a quote. Set by
 /// `RootView`, which owns the sheet, so any screen can ask for it.
 struct ComposeAction: Sendable {
-	let open: @MainActor @Sendable (Status?) -> Void
+	let open: @MainActor @Sendable (ComposeRequest) -> Void
 
 	@MainActor func callAsFunction(replyingTo status: Status? = nil) {
-		open(status)
+		open(ComposeRequest(replyTo: status, quoting: nil))
+	}
+
+	@MainActor func callAsFunction(quoting status: Status) {
+		open(ComposeRequest(replyTo: nil, quoting: status))
 	}
 }
 
@@ -18,9 +22,10 @@ extension EnvironmentValues {
 }
 
 /// What the sheet is for.
-struct ComposeRequest: Identifiable {
+struct ComposeRequest: Identifiable, Sendable {
 	let id = UUID()
 	let replyTo: Status?
+	let quoting: Status?
 }
 
 /// Writing a post or a reply: text, content warning, who sees it, language.
@@ -47,6 +52,18 @@ struct ComposeView: View {
 							.font(.subheadline)
 							.lineLimit(4)
 							.accessibilityLabel("Replying to: \(PostText(html: replyTo.content, mentions: replyTo.mentions).text)")
+					}
+				}
+				if let quoting = model.quoting {
+					Section {
+						Text(PostText(html: quoting.content, mentions: quoting.mentions).text)
+							.font(.subheadline)
+							.lineLimit(4)
+							.accessibilityLabel("Quoting: \(PostText(html: quoting.content, mentions: quoting.mentions).text)")
+						if let note = model.quoteNote {
+							Text(note)
+								.font(.subheadline)
+						}
 					}
 				}
 				Section {
@@ -169,7 +186,10 @@ struct ComposeView: View {
 	/// A picture: its heading, its description, and buttons to move or
 	/// remove it.
 	private var placeholder: String {
-		model.replyTo == nil ? "What's on your mind?" : "Your reply"
+		if model.replyTo != nil {
+			return "Your reply"
+		}
+		return model.quoting == nil ? "What's on your mind?" : "Your words about it"
 	}
 
 	/// Tells the model where the cursor is, as a character offset.

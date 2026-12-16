@@ -555,3 +555,11 @@ private final class Rejections: @unchecked Sendable {
 		#expect(Base64URL.decode("+/8AEA==") == data)
 	}
 }
+
+@Suite struct NewPostQuoteTests {
+	@Test func sendsTheQuotedPostsID() {
+		let fields = NewPost(text: "Look", quotedStatusID: "42").formFields
+		#expect(fields.contains { $0 == ("quoted_status_id", "42") })
+		#expect(!NewPost(text: "Look").formFields.contains { $0.0 == "quoted_status_id" })
+	}
+}

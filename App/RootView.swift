@@ -32,11 +32,12 @@ struct RootView: View {
 		.environment(services.settings)
 		.environment(\.isOnline, services.isOnline)
 		.environment(\.signedInAccountID, services.accounts.current?.accountID)
-		.environment(\.compose, services.accounts.current == nil ? nil : ComposeAction { composing = ComposeRequest(replyTo: $0) })
+		.environment(\.compose, services.accounts.current == nil ? nil : ComposeAction { composing = $0 })
 		.sheet(item: $composing) { request in
 			if let account = services.accounts.current {
 				ComposeView(model: ComposeModel(
 					replyingTo: request.replyTo,
+					quoting: request.quoting,
 					ownAcct: account.username,
 					client: account.client(transport: services.transport, userAgent: services.userAgent)
 				))

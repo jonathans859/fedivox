@@ -28,6 +28,8 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
 	public var language: String?
 	public var reblog: Indirect<Status>?
 	public var quote: Quote?
+	/// Who may quote it, and whether you may. Missing before Mastodon 4.5.
+	public var quoteApproval: QuoteApproval?
 	public var poll: Poll?
 	public var card: PreviewCard?
 
@@ -44,7 +46,7 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
 		case reblogsCount, favouritesCount, repliesCount, quotesCount
 		case inReplyToID = "inReplyToId"
 		case inReplyToAccountID = "inReplyToAccountId"
-		case language, reblog, quote, poll, card
+		case language, reblog, quote, quoteApproval, poll, card
 		case favourited, reblogged, bookmarked, muted, pinned
 	}
 
@@ -100,6 +102,26 @@ public struct Quote: Codable, Hashable, Sendable {
 		public static let revoked = State(rawValue: "revoked")
 		public static let deleted = State(rawValue: "deleted")
 		public static let unauthorized = State(rawValue: "unauthorized")
+	}
+}
+
+/// Who may quote a post (Mastodon 4.5 and later).
+public struct QuoteApproval: Codable, Hashable, Sendable {
+	/// For you: `automatic` (quoting just works), `manual` (the author
+	/// approves first), `denied` or `unknown`.
+	public var currentUser: String?
+
+	public init(currentUser: String?) {
+		self.currentUser = currentUser
+	}
+
+	enum CodingKeys: String, CodingKey {
+		case currentUser
+	}
+
+	public init(from decoder: Decoder) throws {
+		let container = try decoder.container(keyedBy: CodingKeys.self)
+		currentUser = try? container.decodeIfPresent(String.self, forKey: .currentUser)
 	}
 }
 

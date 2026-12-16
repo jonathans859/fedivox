@@ -81,6 +81,8 @@ public final class ComposeModel {
 	/// ISO 639-1 code; nil lets the server use the account's default.
 	public var language: String?
 	public let replyTo: Status?
+	/// The post being quoted, if any.
+	public let quoting: Status?
 	public private(set) var phase = Phase.editing
 	public private(set) var maxCharacters = 500
 	private var charactersPerURL = 23
@@ -101,9 +103,11 @@ public final class ComposeModel {
 	///   - replyingTo: The post being answered, if any (a boost answers the
 	///     post it shows).
 	///   - ownAcct: Your own `acct`, left out of the mentions a reply starts with.
-	public init(replyingTo: Status? = nil, ownAcct: String, services: Services) {
+	///   - quoting: The post being quoted, if any.
+	public init(replyingTo: Status? = nil, quoting: Status? = nil, ownAcct: String, services: Services) {
 		let shown = replyingTo?.displayed
 		self.replyTo = shown
+		self.quoting = quoting?.displayed
 		self.services = services
 		if let shown {
 			let people = [shown.account.acct] + shown.mentions.map(\.acct)
@@ -123,15 +127,29 @@ public final class ComposeModel {
 		}
 	}
 
-	public convenience init(replyingTo: Status? = nil, ownAcct: String, client: MastodonClient) {
-		self.init(replyingTo: replyingTo, ownAcct: ownAcct, services: .live(client))
+	public convenience init(replyingTo: Status? = nil, quoting: Status? = nil, ownAcct: String, client: MastodonClient) {
+		self.init(replyingTo: replyingTo, quoting: quoting, ownAcct: ownAcct, services: .live(client))
 	}
 
-	/// "Reply to Alice" or "New post".
+	/// "Reply to Alice", "Quote Alice" or "New post".
 	public var title: String {
-		guard let replyTo else { return "New post" }
-		let name = replyTo.account.displayName.isEmpty ? replyTo.account.username : replyTo.account.displayName
-		return "Reply to \(name)"
+		if let replyTo {
+			return "Reply to \(Self.name(of: replyTo))"
+		}
+		if let quoting {
+			return "Quote \(Self.name(of: quoting))"
+		}
+		return "New post"
+	}
+
+	/// When the quoted post's author approves quotes first, says so.
+	public var quoteNote: String? {
+		guard let quoting, quoting.quotePermission == .manual else { return nil }
+		return "\(Self.name(of: quoting)) approves quotes first. Yours shows once they do."
+	}
+
+	private static func name(of status: Status) -> String {
+		status.account.displayName.isEmpty ? status.account.username : status.account.displayName
 	}
 
 	/// Characters left, counted as the server counts them: a link is always
@@ -301,7 +319,8 @@ public final class ComposeModel {
 				visibility: visibility,
 				spoilerText: hasContentWarning ? contentWarning : "",
 				language: language,
-				mediaIDs: mediaIDs
+				mediaIDs: mediaIDs,
+				quotedStatusID: quoting?.id
 			)
 			let status = try await services.publish(post, idempotencyKey)
 			phase = .sent(status)
