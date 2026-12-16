@@ -15,6 +15,7 @@ final class AccessibilityAudit {
 		Thread.sleep(forTimeInterval: 1.5)
 		saveScreenshot(of: app, named: screen)
 		let barFrames = app.navigationBars.allElementsBoundByIndex.map(\.frame)
+		let tabFrames = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tab:'")).allElementsBoundByIndex.map(\.frame)
 		try app.performAccessibilityAudit { issue in
 			let element = issue.element.map {
 				"type \($0.elementType.rawValue) \"\($0.label)\" id=\"\($0.identifier)\" frame=\($0.frame)"
@@ -29,7 +30,8 @@ final class AccessibilityAudit {
 			}
 			// Accepted: the tab bar stops growing at Extra Extra Extra Large,
 			// like the system's; the Large Content Viewer covers it too.
-			if issue.auditType == .dynamicType, let found = issue.element, found.identifier.hasPrefix("tab:") {
+			if issue.auditType == .dynamicType, let found = issue.element,
+				tabFrames.contains(where: { $0.contains(CGPoint(x: found.frame.midX, y: found.frame.midY)) }) {
 				print("AUDIT-ACCEPTED " + line)
 				return true
 			}

@@ -49,7 +49,7 @@ struct RootView: View {
 /// The signed-in app: the timelines given tabs on the Timelines tab, in
 /// its order, then Timelines, My profile and Settings, in a tab bar that
 /// scrolls sideways when they don't fit. Each tab has its own navigation
-/// and is built the first time it's opened, then kept. The Notifications
+/// and is built the first time it's opened, then kept (TabContainer). The Notifications
 /// tab's badge is the unread count.
 private struct MainTabs: View {
 	let account: SignedInAccount
@@ -57,8 +57,8 @@ private struct MainTabs: View {
 	@State private var unread: UnreadNotifications
 	@State private var directory: TimelineDirectory
 	@State private var selection: String
-	@State private var opened: Set<String>
 	@Environment(\.scenePhase) private var scenePhase
+	@Environment(\.compose) private var compose
 
 	init(account: SignedInAccount, services: AppServices) {
 		self.account = account
@@ -68,28 +68,29 @@ private struct MainTabs: View {
 		_directory = State(initialValue: TimelineDirectory(client: client))
 		let first = services.layout(for: account).tabBar.first?.id ?? AppTab.timelines.id
 		_selection = State(initialValue: first)
-		_opened = State(initialValue: [first])
 	}
 
 	private var layout: TimelineLayout { services.layout(for: account) }
 
 	var body: some View {
 		let tabs = layout.tabBar
-		ZStack {
-			ForEach(tabs) { tab in
-				if opened.contains(tab.id) {
-					let shown = tab.id == selection
-					NavigationStack {
-						TabRoot(tab: tab, account: account, services: services, unread: unread, directory: directory)
-					}
-					.opacity(shown ? 1 : 0)
-					.allowsHitTesting(shown)
-					.accessibilityHidden(!shown)
-					// Keeps the keyboard shortcuts of hidden tabs off.
-					.disabled(!shown)
+		TabContainer(tabs: tabs, selection: selection) { tab in
+			AnyView(
+				NavigationStack {
+					TabRoot(tab: tab, account: account, services: services, unread: unread, directory: directory)
 				}
-			}
+				// Everything the screens read from the environment: a hosted
+				// tab doesn't inherit it (see TabContainer).
+				.environment(services.interactions(for: account))
+				.environment(services.settings)
+				.environment(\.isOnline, services.isOnline)
+				.environment(\.signedInAccountID, account.accountID)
+				.environment(\.compose, compose)
+				.environment(\.selectTab, SelectTabAction { select($0) })
+			)
 		}
+		// The navigation bars reach under the status bar, as in any app.
+		.ignoresSafeArea(.container, edges: .top)
 		.safeAreaInset(edge: .bottom, spacing: 0) {
 			ScrollingTabBar(items: tabs.map { tab in
 				TabBarItem(
@@ -125,7 +126,6 @@ private struct MainTabs: View {
 	}
 
 	private func select(_ id: String) {
-		opened.insert(id)
 		selection = id
 	}
 
