@@ -88,6 +88,11 @@ public final class Timeline<Item: TimelineItem> {
 	/// How long live items gather before going in, so a busy stream moves
 	/// the list once in a while instead of with every post.
 	private let liveDelay: Duration
+	/// The texts rendered for the rows, kept so a redraw doesn't render them
+	/// again. Only those this timeline's kind of item uses fill up.
+	private let labels = RenderMemo<Item, String>()
+	private let postSummaries = RenderMemo<Status, PostSummary>()
+	private let notificationSummaries = RenderMemo<MastodonNotification, NotificationSummary>()
 
 	public init(source: TimelineFeed<Item>, saveDelay: Duration = .seconds(3), liveDelay: Duration = .seconds(2), clock: @escaping @Sendable () -> Date = { Date() }) {
 		self.source = source
@@ -467,24 +472,36 @@ extension Timeline where Item == Status {
 
 	/// What VoiceOver reads for a post.
 	public func label(for status: Status, templates: PostTemplates, settings: TextSettings) -> String {
-		templates.label(for: status, in: TextEnvironment(settings: settings, now: now))
+		let context = RenderContext(settings: settings, now: now, templates: templates)
+		return labels.value(for: status, id: status.id, in: context) {
+			templates.label(for: status, in: context.environment)
+		}
 	}
 
 	/// What the post's row shows on screen.
 	public func summary(for status: Status, settings: TextSettings) -> PostSummary {
-		PostSummary(status: status, in: TextEnvironment(settings: settings, now: now))
+		let context = RenderContext(settings: settings, now: now)
+		return postSummaries.value(for: status, id: status.id, in: context) {
+			PostSummary(status: status, in: context.environment)
+		}
 	}
 }
 
 extension Timeline where Item == MastodonNotification {
 	/// What VoiceOver reads for a notification.
 	public func label(for notification: MastodonNotification, templates: PostTemplates, settings: TextSettings) -> String {
-		templates.label(for: notification, in: TextEnvironment(settings: settings, now: now))
+		let context = RenderContext(settings: settings, now: now, templates: templates)
+		return labels.value(for: notification, id: notification.id, in: context) {
+			templates.label(for: notification, in: context.environment)
+		}
 	}
 
 	/// What the notification's row shows on screen.
 	public func summary(for notification: MastodonNotification, settings: TextSettings) -> NotificationSummary {
-		NotificationSummary(notification: notification, in: TextEnvironment(settings: settings, now: now))
+		let context = RenderContext(settings: settings, now: now)
+		return notificationSummaries.value(for: notification, id: notification.id, in: context) {
+			NotificationSummary(notification: notification, in: context.environment)
+		}
 	}
 }
 
@@ -492,17 +509,20 @@ extension Timeline where Item == Conversation {
 	/// What VoiceOver reads for a conversation: "Unread", who else is in it
 	/// when that's more than the author, then the newest post.
 	public func label(for conversation: Conversation, templates: PostTemplates, settings: TextSettings) -> String {
-		var parts: [String] = []
-		if conversation.unread {
-			parts.append("Unread.")
+		let context = RenderContext(settings: settings, now: now, templates: templates)
+		return labels.value(for: conversation, id: conversation.id, in: context) {
+			var parts: [String] = []
+			if conversation.unread {
+				parts.append("Unread.")
+			}
+			if let with = Self.others(in: conversation, settings: settings) {
+				parts.append("With \(with).")
+			}
+			if let status = conversation.lastStatus {
+				parts.append(templates.label(for: status, in: context.environment))
+			}
+			return parts.joined(separator: " ")
 		}
-		if let with = Self.others(in: conversation, settings: settings) {
-			parts.append("With \(with).")
-		}
-		if let status = conversation.lastStatus {
-			parts.append(templates.label(for: status, in: TextEnvironment(settings: settings, now: now)))
-		}
-		return parts.joined(separator: " ")
 	}
 
 	/// The line above the post on screen: "Unread", "With Anna and Ben".
@@ -513,7 +533,10 @@ extension Timeline where Item == Conversation {
 
 	/// What the newest post's row shows on screen.
 	public func summary(for status: Status, settings: TextSettings) -> PostSummary {
-		PostSummary(status: status, in: TextEnvironment(settings: settings, now: now))
+		let context = RenderContext(settings: settings, now: now)
+		return postSummaries.value(for: status, id: status.id, in: context) {
+			PostSummary(status: status, in: context.environment)
+		}
 	}
 
 	/// Marks it read on the server and in the list. Failing is harmless:

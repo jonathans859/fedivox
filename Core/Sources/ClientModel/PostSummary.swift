@@ -27,6 +27,11 @@ public struct PostSummary: Sendable, Hashable {
 	public var picture: URL?
 	/// The author's name, for the placeholder picture's initial.
 	public var initial: String
+	/// The links, mentions and hashtags in the text, each once, in order:
+	/// what the row offers to open. The link to a quoted post stays in, even
+	/// where `text` leaves it out, so the ranges point into the post's whole
+	/// text and not into `text`.
+	public var links: [PostText.Link]
 
 	public init(status: Status, in environment: TextEnvironment) {
 		let shown = status.displayed
@@ -45,7 +50,11 @@ public struct PostSummary: Sendable, Hashable {
 		contentWarning = warning.isEmpty || settings.contentWarnings == .textOnly ? nil : warning
 		textHidden = !warning.isEmpty && settings.contentWarnings == .warningOnly
 		let showsQuote = shown.quote?.quotedStatus != nil
-		text = PostText(html: shown.content, mentions: shown.mentions, hidingQuoteFallback: showsQuote).text
+		let body = PostText(html: shown.content, mentions: shown.mentions, hidingQuoteFallback: showsQuote)
+		text = body.text
+		let whole = showsQuote ? PostText(html: shown.content, mentions: shown.mentions) : body
+		var seen: Set<String> = []
+		links = whole.links.filter { $0.url != nil && seen.insert($0.title.lowercased()).inserted }
 		attachments = Self.attachments(shown.mediaAttachments)
 		hasPoll = shown.poll != nil
 		replies = shown.repliesCount

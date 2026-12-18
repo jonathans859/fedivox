@@ -1,8 +1,9 @@
 import Foundation
 import MastodonAPI
 
-/// Something a timeline lists: a post, a notification.
-public protocol TimelineItem: Identifiable, Sendable where ID == String {
+/// Something a timeline lists: a post, a notification. Items compare, so
+/// a text rendered for one is kept until the item changes.
+public protocol TimelineItem: Identifiable, Hashable, Sendable where ID == String {
 	/// Whether it is, or shows, the post with this id: what a deleted post
 	/// takes away with it.
 	func shows(post id: String) -> Bool

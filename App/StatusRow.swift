@@ -434,13 +434,8 @@ struct StatusRow: View {
 	}
 
 	/// The links, mentions and hashtags in the text, each once, in order.
-	private var links: [PostText.Link] {
-		let shown = status.displayed
-		var seen: Set<String> = []
-		return PostText(html: shown.content, mentions: shown.mentions).links.filter {
-			$0.url != nil && seen.insert($0.title.lowercased()).inserted
-		}
-	}
+	/// Worked out once with the summary, not on every redraw.
+	private var links: [PostText.Link] { summary.links }
 
 	/// A mention opens the profile and a hashtag its timeline, in the app;
 	/// anything else in the browser.

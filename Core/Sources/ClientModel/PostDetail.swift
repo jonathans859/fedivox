@@ -225,6 +225,9 @@ public final class PostDetailModel {
 	private let loadOriginal: (@Sendable () async throws -> Status)?
 	private let castVote: (@Sendable (_ pollID: String, _ choices: [Int]) async throws -> Poll)?
 	private let clock: @Sendable () -> Date
+	/// The texts rendered for the thread's rows, kept between redraws.
+	private let labels = RenderMemo<Status, String>()
+	private let summaries = RenderMemo<Status, PostSummary>()
 
 	/// - Parameter loadOriginal: Reads the post from its own server, which
 	///   knows every reply, boost and favourite; yours only knows those it saw.
@@ -342,11 +345,17 @@ public final class PostDetailModel {
 	}
 
 	public func label(for status: Status, templates: PostTemplates, settings: TextSettings) -> String {
-		templates.label(for: status, in: TextEnvironment(settings: settings, now: now))
+		let context = RenderContext(settings: settings, now: now, templates: templates)
+		return labels.value(for: status, id: status.id, in: context) {
+			templates.label(for: status, in: context.environment)
+		}
 	}
 
 	public func summary(for status: Status, settings: TextSettings) -> PostSummary {
-		PostSummary(status: status, in: TextEnvironment(settings: settings, now: now))
+		let context = RenderContext(settings: settings, now: now)
+		return summaries.value(for: status, id: status.id, in: context) {
+			PostSummary(status: status, in: context.environment)
+		}
 	}
 
 	/// Loads the thread, unless it's loaded already or there is none.

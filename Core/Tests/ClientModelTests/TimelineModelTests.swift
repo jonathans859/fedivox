@@ -37,6 +37,46 @@ import Testing
 		#expect(timeline.hasOlder)
 	}
 
+	@Test func rememberedTextsAreWhatAFreshRenderGives() async throws {
+		let timeline = model(try await homeServer())
+		await timeline.loadIfNeeded()
+		let environment = TextEnvironment(now: timeline.now)
+		// Twice: the second round comes from memory.
+		for _ in 0..<2 {
+			for status in timeline.statuses {
+				#expect(timeline.label(for: status, templates: .default, settings: .default) == PostTemplates.default.label(for: status, in: environment))
+				#expect(timeline.summary(for: status, settings: .default) == PostSummary(status: status, in: environment))
+			}
+		}
+	}
+
+	@Test func anEditedPostIsRenderedAgain() async throws {
+		let timeline = model(try await homeServer())
+		await timeline.loadIfNeeded()
+		let post = try #require(timeline.statuses.first { $0.reblog == nil && $0.spoilerText.isEmpty })
+		let before = timeline.label(for: post, templates: .default, settings: .default)
+		var edited = post
+		edited.content = "<p>Edited words.</p>"
+		timeline.replace(edited)
+		let shown = try #require(timeline.statuses.first { $0.id == post.id })
+		let after = timeline.label(for: shown, templates: .default, settings: .default)
+		#expect(after != before)
+		#expect(after.contains("Edited words."))
+		#expect(timeline.summary(for: shown, settings: .default).text == "Edited words.")
+	}
+
+	@Test func textsFollowTheTemplatesAndSettings() async throws {
+		let timeline = model(try await homeServer())
+		await timeline.loadIfNeeded()
+		let post = try #require(timeline.statuses.first { $0.reblog == nil })
+		let standard = timeline.label(for: post, templates: .default, settings: .default)
+		let own = PostTemplates([.post: .written("{{ author }} wrote something")])
+		#expect(timeline.label(for: post, templates: own, settings: .default).hasSuffix(" wrote something"))
+		#expect(timeline.label(for: post, templates: .default, settings: .default) == standard)
+		let absolute = TextSettings(timeFormat: .absolute)
+		#expect(timeline.label(for: post, templates: .default, settings: absolute) == PostTemplates.default.label(for: post, in: TextEnvironment(settings: absolute, now: timeline.now)))
+	}
+
 	@Test func loadingOlderAppendsWithoutDuplicates() async throws {
 		let transport = try await homeServer()
 		let timeline = model(transport)

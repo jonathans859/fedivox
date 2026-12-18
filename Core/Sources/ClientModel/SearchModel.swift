@@ -61,6 +61,9 @@ public final class SearchModel {
 	private var now = Date()
 	private let pageSize: Int
 	private let clock: @Sendable () -> Date
+	/// The texts rendered for the posts found, kept between redraws.
+	private let labels = RenderMemo<Status, String>()
+	private let summaries = RenderMemo<Status, PostSummary>()
 	private let find: @Sendable (_ query: String, _ kind: SearchKind?, _ offset: Int, _ limit: Int) async throws -> SearchResults
 
 	public init(
@@ -172,12 +175,18 @@ public final class SearchModel {
 
 	/// What VoiceOver reads for a post in the results.
 	public func label(for status: Status, templates: PostTemplates, settings: TextSettings) -> String {
-		templates.label(for: status, in: TextEnvironment(settings: settings, now: now))
+		let context = RenderContext(settings: settings, now: now, templates: templates)
+		return labels.value(for: status, id: status.id, in: context) {
+			templates.label(for: status, in: context.environment)
+		}
 	}
 
 	/// What a post's row shows on screen.
 	public func summary(for status: Status, settings: TextSettings) -> PostSummary {
-		PostSummary(status: status, in: TextEnvironment(settings: settings, now: now))
+		let context = RenderContext(settings: settings, now: now)
+		return summaries.value(for: status, id: status.id, in: context) {
+			PostSummary(status: status, in: context.environment)
+		}
 	}
 
 	/// "Alice, alice@example.social".

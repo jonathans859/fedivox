@@ -81,6 +81,23 @@ private func status(_ name: String) throws -> Status {
 		#expect(summary.initial == "A")
 	}
 
+	@Test func listsEachLinkOnce() throws {
+		var post = try status("status")
+		post.content = #"<p><a href="https://example.social/tags/swift" class="mention hashtag">#<span>swift</span></a> and <a href="https://example.social/tags/swift" class="mention hashtag">#<span>Swift</span></a>, see <a href="https://example.com/page">example.com/page</a></p>"#
+		let summary = PostSummary(status: post, in: environment(minutes: 4))
+		#expect(summary.links.map(\.title) == ["#swift", "example.com/page"])
+	}
+
+	@Test func theLinkToAQuotedPostStaysAmongTheLinks() throws {
+		// The boosted post quotes another one, which is shown separately:
+		// the text drops the "RE:" line, the links keep it.
+		var post = try status("status-boost-of-quote").displayed
+		post.content = #"<p class="quote-inline">RE: <a href="https://e.example/@a/1">e.example/@a/1</a></p><p>My take.</p>"#
+		let summary = PostSummary(status: post, in: environment(minutes: 4))
+		#expect(summary.text == "My take.")
+		#expect(summary.links.map(\.title) == ["e.example/@a/1"])
+	}
+
 	@Test func shortTimes() {
 		#expect(PostSummary.shortTime(posted, in: environment(minutes: 0.5)) == "now")
 		#expect(PostSummary.shortTime(posted, in: environment(minutes: 125)) == "2h")

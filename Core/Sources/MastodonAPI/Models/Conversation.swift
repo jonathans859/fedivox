@@ -2,7 +2,7 @@ import Foundation
 
 /// A private conversation: posts only you and the people in it can see,
 /// grouped by thread. `accounts` are the others, never you.
-public struct Conversation: Codable, Sendable, Identifiable {
+public struct Conversation: Codable, Hashable, Sendable, Identifiable {
 	public var id: String
 	public var unread: Bool
 	public var accounts: [Account]
