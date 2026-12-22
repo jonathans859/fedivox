@@ -335,6 +335,85 @@ private func page(_ ids: [Int], older: Int? = nil) -> Page<Status> {
 		#expect(pages.requested.count == 2 + TimelineModel.maxNewerPages)
 	}
 
+	@Test func aQuietRefreshFarBehindKeepsWhatIsBeingRead() async {
+		let pages = ScriptedPages(first: [page([10, 9]), page([1_000, 999])]) { minID in
+			page([minID + 2, minID + 1])
+		}
+		let model = timeline(pages)
+		await model.loadIfNeeded()
+		let added = await model.refresh(quiet: true)
+		#expect(added == 2 * TimelineModel.maxNewerPages)
+		#expect(model.statuses.map(\.id) == (9...(10 + added)).reversed().map(String.init))
+		// The next one goes on from there.
+		await model.refresh(quiet: true)
+		#expect(model.statuses.count == 2 + 2 * added)
+		#expect(model.statuses.suffix(2).map(\.id) == ["10", "9"])
+	}
+
+	@Test func severalPagesMoveTheListOnce() async {
+		let seen = SeenCounts()
+		let pages = ScriptedPages(first: [page([10, 9])]) { minID in
+			switch minID {
+			case 10: page([12, 11])
+			case 12: page([14, 13])
+			default: Page(items: [])
+			}
+		}
+		let scripted = pages.source
+		var source = scripted
+		let box = ModelBox()
+		source.load = { request in
+			await seen.add(box.model?.statuses.count ?? 0)
+			return try await scripted.load(request)
+		}
+		let model = TimelineModel(source: source)
+		box.model = model
+		await model.loadIfNeeded()
+		await model.refresh()
+		#expect(model.statuses.count == 6)
+		#expect(model.insertions == 1)
+		// Nothing went in while more pages were still loading.
+		#expect(seen.counts == [0, 2, 2, 2])
+	}
+
+	@Test func pagesBeforeAFailureStayAndTheNextRefreshGoesOn() async {
+		let failing = OffsetClock()
+		failing.seconds = 1
+		let pages = ScriptedPages(first: [page([10, 9])]) { minID in
+			switch minID {
+			case 10: page([12, 11])
+			case 12: page([14, 13])
+			default: Page(items: [])
+			}
+		}
+		let scripted = pages.source
+		var source = scripted
+		source.load = { request in
+			if failing.seconds == 1, case .page(let cursor) = request, cursor.url.query == "min_id=12" {
+				throw MastodonError.offline
+			}
+			return try await scripted.load(request)
+		}
+		let model = TimelineModel(source: source)
+		await model.loadIfNeeded()
+		#expect(await model.refresh() == 2)
+		#expect(model.statuses.map(\.id) == ["12", "11", "10", "9"])
+		failing.seconds = 0
+		#expect(await model.refresh() == 2)
+		#expect(model.statuses.map(\.id) == ["14", "13", "12", "11", "10", "9"])
+	}
+
+	@Test func oneSwipeAwayIsBeside() async {
+		let pages = ScriptedPages(first: [page([10, 9, 8])]) { _ in Page(items: []) }
+		let model = timeline(pages)
+		await model.loadIfNeeded()
+		#expect(model.isBeside("10", "10"))
+		#expect(model.isBeside("10", "9"))
+		#expect(model.isBeside("9", "10"))
+		#expect(!model.isBeside("10", "8"))
+		#expect(!model.isBeside("10", "gone"))
+	}
+
 	@Test func refreshingBeforeTheFirstLoadJustLoads() async {
 		let pages = ScriptedPages(first: [page([10, 9])]) { _ in Page(items: []) }
 		let model = timeline(pages)
@@ -358,6 +437,19 @@ private func page(_ ids: [Int], older: Int? = nil) -> Page<Status> {
 		await model.refresh()
 		#expect(!model.isStale(after: 300))
 	}
+}
+
+/// The model under test, for a source that looks at it while loading.
+@MainActor
+private final class ModelBox {
+	var model: TimelineModel?
+}
+
+/// How many posts were listed at each request.
+@MainActor
+private final class SeenCounts {
+	private(set) var counts: [Int] = []
+	func add(_ count: Int) { counts.append(count) }
 }
 
 private final class OffsetClock: @unchecked Sendable {

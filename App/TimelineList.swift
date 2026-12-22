@@ -17,12 +17,15 @@ struct TimelineList<Item: TimelineItem, Row: View>: View {
 	/// Items currently on screen, to find the one at the top before newer
 	/// items are inserted above it.
 	@State private var visibleIDs: Set<String> = []
-	/// The item to return to once the refresh spinner has gone.
-	@State private var anchorAfterRefresh: String?
+	/// The reader's place while newer items go in above it, until the list has
+	/// settled around it again.
+	@State private var place: ReadingPlace?
+	/// True from pulling to refresh until the list has settled.
+	@State private var isPulling = false
 	/// True while opening at the saved position, when what VoiceOver or the
 	/// screen shows isn't what the person chose to read.
 	@State private var isRepositioning = false
-	/// The item a screen was opened from, to return to.
+	/// The item a screen was opened from, until the reader is back on it.
 	@State private var openedFrom: String?
 	@AccessibilityFocusState private var focusedPost: String?
 	/// The last shortcut pressed for a post, handed to that post's row.
@@ -119,12 +122,7 @@ struct TimelineList<Item: TimelineItem, Row: View>: View {
 			.background {
 				ShortcutButtons(actions: ShortcutAction.postActions + [.refresh]) { action in
 					if action == .refresh {
-						Task {
-							let anchor = topVisibleID
-							if await timeline.refresh() > 0, let anchor {
-								anchorAfterRefresh = anchor
-							}
-						}
+						Task { await timeline.refresh() }
 					} else {
 						send(action)
 					}
@@ -137,37 +135,36 @@ struct TimelineList<Item: TimelineItem, Row: View>: View {
 				guard route == nil, let id = openedFrom else { return }
 				Task {
 					try? await Task.sleep(for: .milliseconds(400))
+					guard self.route == nil else { return }
 					proxy.scrollTo(id)
 					if voiceOverEnabled {
 						focusedPost = id
 					}
+					openedFrom = nil
 				}
 			}
 			.refreshable {
-				// Only the loading happens while the spinner shows. Moving back
-				// to the reading position waits until it has gone: scrolling
-				// while it's still on screen leaves it stuck there.
-				let anchor = topVisibleID
-				if await timeline.refresh() > 0, let anchor {
-					anchorAfterRefresh = anchor
+				isPulling = true
+				if await timeline.refresh() == 0 {
+					isPulling = false
 				}
 			}
 			.onChange(of: timeline.liveInsertions) {
-				// Live items went in above: keep the reader's item where it
-				// was. The new rows aren't on screen yet, so the top visible
-				// item is still the one they were reading.
 				feedback?.newPosts()
-				guard let anchor = topVisibleID, !isRepositioning, anchorAfterRefresh == nil else { return }
-				Task {
-					await Task.yield()
-					move(to: anchor, proxy)
-				}
 			}
-			.task(id: anchorAfterRefresh) {
-				guard let anchor = anchorAfterRefresh else { return }
-				try? await Task.sleep(for: .milliseconds(400))
-				move(to: anchor, proxy)
-				anchorAfterRefresh = nil
+			.onChange(of: timeline.insertions) { _, insertion in
+				// Newer items went in above, whatever brought them. The new rows
+				// aren't on screen yet, so this is where the reader is now, not
+				// where they were when the loading began. While the list is still
+				// settling from the last time, its place still counts.
+				guard let id = place?.id ?? readerID else { return }
+				let hadFocus = place?.hadFocus ?? (voiceOverEnabled && focusedPost != nil)
+				place = ReadingPlace(id: id, hadFocus: hadFocus, insertion: insertion)
+			}
+			.task(id: place) {
+				if let place {
+					await settle(at: place, proxy)
+				}
 			}
 			// Runs once when the list appears. Not keyed on the flag: clearing
 			// it would cancel this task and the request it's waiting for.
@@ -177,36 +174,29 @@ struct TimelineList<Item: TimelineItem, Row: View>: View {
 				// settled, put the unread items above it, keeping it in place.
 				// What VoiceOver focuses meanwhile isn't the reader's choice and
 				// must not move the saved position.
-				guard timeline.hasUnreadAbovePending, let position = timeline.items.first?.id else { return }
+				guard timeline.hasUnreadAbovePending else { return }
 				isRepositioning = true
 				defer { isRepositioning = false }
 				try? await Task.sleep(for: .seconds(1))
-				if await timeline.loadUnreadAbove() > 0 {
-					move(to: position, proxy)
-				}
+				await timeline.loadUnreadAbove()
 				try? await Task.sleep(for: .seconds(1))
 			}
 			// Where the reader is: the item VoiceOver is on, or without
 			// VoiceOver the newest item on screen.
 			.onChange(of: focusedPost) { _, id in
-				if voiceOverEnabled, let id, !isRepositioning {
+				if voiceOverEnabled, let id, !isRepositioning, place == nil {
 					timeline.reached(id)
 				}
 			}
 			.onChange(of: topVisibleID) { _, id in
-				if !voiceOverEnabled, let id, !isRepositioning, anchorAfterRefresh == nil {
+				if !voiceOverEnabled, let id, !isRepositioning, place == nil {
 					timeline.reached(id)
 				}
 			}
 			.onChange(of: scenePhase) { _, phase in
 				switch phase {
 				case .active where timeline.isStale(after: Self.staleAfter):
-					Task {
-						let anchor = topVisibleID
-						if await timeline.refresh(quiet: true) > 0, let anchor {
-							move(to: anchor, proxy)
-						}
-					}
+					Task { await timeline.refresh(quiet: true) }
 				case .background:
 					// Ask for time to finish the save; iOS may otherwise
 					// suspend the app before the request has gone out.
@@ -232,13 +222,52 @@ struct TimelineList<Item: TimelineItem, Row: View>: View {
 		command = PostCommand(target: target, action: action, serial: (command?.serial ?? 0) + 1)
 	}
 
-	/// The newest item on screen: where the reader is.
+	/// The newest item on screen.
 	private var topVisibleID: String? {
 		timeline.items.first { visibleIDs.contains($0.id) }?.id
 	}
 
-	/// Puts an item at the top of the screen without animation. VoiceOver focus
-	/// stays on its item by itself; this keeps the screen in step.
+	/// Where the reader is: the item they're coming back to, or the one
+	/// VoiceOver is on, or was on before it moved to a bar. Without VoiceOver,
+	/// the newest item on screen.
+	private var readerID: String? {
+		if let openedFrom { return openedFrom }
+		if voiceOverEnabled {
+			if let focusedPost { return focusedPost }
+			if let last = timeline.readingID, visibleIDs.contains(last) { return last }
+		}
+		return topVisibleID
+	}
+
+	/// Puts the list back around the reader's item after items went in above
+	/// it, and VoiceOver back on it if the new rows took it elsewhere.
+	private func settle(at place: ReadingPlace, _ proxy: ScrollViewProxy) async {
+		if isPulling {
+			// Scrolling while the refresh spinner is on screen leaves it stuck.
+			try? await Task.sleep(for: .milliseconds(400))
+		} else {
+			await Task.yield()
+		}
+		guard !Task.isCancelled else { return }
+		move(to: place.id, proxy)
+		if place.hadFocus {
+			try? await Task.sleep(for: .milliseconds(300))
+			// Newer items came in meanwhile: their own round takes over.
+			guard !Task.isCancelled else { return }
+			if let focusedPost, timeline.isBeside(focusedPost, place.id, local: localFilters) {
+				// Still there, or the reader swiped on by one: their choice.
+				if !isRepositioning {
+					timeline.reached(focusedPost)
+				}
+			} else if route == nil {
+				focusedPost = place.id
+			}
+		}
+		isPulling = false
+		self.place = nil
+	}
+
+	/// Puts an item at the top of the screen without animation.
 	private func move(to id: String, _ proxy: ScrollViewProxy) {
 		guard timeline.items.contains(where: { $0.id == id }) else { return }
 		var transaction = Transaction()
@@ -266,6 +295,15 @@ struct TimelineList<Item: TimelineItem, Row: View>: View {
 			}
 		}
 	}
+}
+
+/// Where the reader was when newer items went in above.
+private struct ReadingPlace: Equatable {
+	var id: String
+	/// Whether VoiceOver was on the item, rather than on a bar or off.
+	var hadFocus: Bool
+	/// Which insertion it's for, so each one settles the list again.
+	var insertion: Int
 }
 
 extension EnvironmentValues {

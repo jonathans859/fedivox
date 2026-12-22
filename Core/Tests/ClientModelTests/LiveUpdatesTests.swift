@@ -168,6 +168,7 @@ private final class Server: Sendable {
 		timeline.apply(.insert(posts([5])[0]))
 		#expect(timeline.items.map(\.id) == ["3", "2", "1"])
 		#expect(await eventually { timeline.liveInsertions == 1 })
+		#expect(timeline.insertions == 1)
 		#expect(timeline.items.map(\.id) == ["5", "4", "3", "2", "1"])
 	}
 
@@ -192,6 +193,7 @@ private final class Server: Sendable {
 		await caughtUp.value
 		#expect(timeline.items.map(\.id) == ["5", "4", "3", "2", "1"])
 		#expect(timeline.liveInsertions == 1)
+		#expect(timeline.insertions == 1)
 		// Caught up again: live posts go in.
 		timeline.apply(.insert(posts([6])[0]))
 		#expect(await eventually { timeline.items.first?.id == "6" })

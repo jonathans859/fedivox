@@ -59,8 +59,11 @@ public final class Timeline<Item: TimelineItem> {
 	/// Goes up each time the reading position is saved, so anything counting
 	/// unread items can count again.
 	public private(set) var savedPositions = 0
-	/// Goes up each time live updates put items above the reader, so the
-	/// list can keep its place, as after a refresh.
+	/// Goes up each time items go in above the ones shown, whatever brought
+	/// them, in the same step as the items: the list notes the reader's place
+	/// then, before the new rows move anything.
+	public private(set) var insertions = 0
+	/// Goes up each time items arrive by themselves, for the sound.
 	public private(set) var liveInsertions = 0
 
 	/// More missing posts than this many pages, and a refresh starts over from
@@ -78,7 +81,7 @@ public final class Timeline<Item: TimelineItem> {
 	private var pendingPosition: String?
 	private var saveTask: Task<Void, Never>?
 	/// The item the reader is on: live updates don't take it away.
-	private var readingID: String?
+	public private(set) var readingID: String?
 	/// True while nothing newer than the top item is missing, so a live item
 	/// can go straight on top without leaving a gap below it.
 	private var isCaughtUp = false
@@ -155,7 +158,8 @@ public final class Timeline<Item: TimelineItem> {
 	/// Adds the posts that are newer than the newest one shown, above it.
 	/// Returns how many were added, so the app can keep the reading position.
 	/// A `quiet` refresh (one the person didn't ask for, like coming back to
-	/// the app) only speaks up when there are new posts.
+	/// the app) only speaks up when there are new posts, and never starts over
+	/// from the newest page: that would take away what the person is reading.
 	@discardableResult
 	public func refresh(quiet: Bool = false) async -> Int {
 		guard phase == .loaded, !isRefreshing else {
@@ -165,7 +169,7 @@ public final class Timeline<Item: TimelineItem> {
 		isRefreshing = true
 		defer { isRefreshing = false }
 		do {
-			let added = try await addNewer(startingOverWhenFarBehind: true)
+			let added = try await addNewer(startingOverWhenFarBehind: !quiet)
 			now = clock()
 			lastUpdated = now
 			if added > 0 {
@@ -309,11 +313,21 @@ public final class Timeline<Item: TimelineItem> {
 		let fresh = pendingLive.reversed().filter { !known.contains($0.id) && seen.insert($0.id).inserted }
 		pendingLive = []
 		guard phase == .loaded, isCaughtUp, !fresh.isEmpty else { return }
-		items.insert(contentsOf: fresh, at: 0)
+		insertAbove(Array(fresh))
 		liveInsertions += 1
 	}
 
 	// MARK: Reading position
+
+	/// Whether two items are the same or next to each other in the list: as
+	/// far as one swipe goes.
+	public func isBeside(_ id: String, _ other: String, local: LocalFilters? = nil) -> Bool {
+		let shown = shownItems(local: local)
+		guard let first = shown.firstIndex(where: { $0.id == id }),
+			let second = shown.firstIndex(where: { $0.id == other })
+		else { return false }
+		return abs(first - second) <= 1
+	}
 
 	/// The post the person has reached (the top of what they're reading).
 	/// Saved once it stays put for a few seconds, so scrolling past posts
@@ -415,38 +429,59 @@ public final class Timeline<Item: TimelineItem> {
 		items.append(contentsOf: more.filter { !known.contains($0.id) })
 	}
 
+	/// Puts items on top, in one step with the signal to keep the place.
+	/// Returns how many weren't there yet.
+	@discardableResult
+	private func insertAbove(_ newItems: [Item]) -> Int {
+		let known = Set(items.map(\.id))
+		let fresh = newItems.filter { !known.contains($0.id) }
+		guard !fresh.isEmpty else { return 0 }
+		items.insert(contentsOf: fresh, at: 0)
+		insertions += 1
+		return fresh.count
+	}
+
 	/// Follows `min_id` pages until there's nothing newer. Each page holds the
-	/// posts right after the newest one shown, newest first.
+	/// posts right after the newest one shown, newest first. They go in all
+	/// together at the end, so the list moves once, not with every page.
 	private func addNewer(startingOverWhenFarBehind: Bool) async throws -> Int {
 		guard let top = items.first?.id else {
 			try await replaceWithNewest()
 			return items.count
 		}
 		var request = newer.map(FeedRequest.page) ?? .newerThan(top)
-		var added = 0
+		var gathered: [Item] = []
 		for _ in 0..<Self.maxNewerPages {
-			let page = try await source.load(request)
-			let known = Set(items.map(\.id))
+			let page: Page<Item>
+			do {
+				page = try await source.load(request)
+			} catch {
+				// What did arrive follows straight on from the top; the next
+				// refresh continues after it.
+				guard !gathered.isEmpty else { throw error }
+				isCaughtUp = false
+				return insertAbove(gathered)
+			}
+			let known = Set(items.map(\.id)).union(gathered.map(\.id))
 			let fresh = page.items.filter { !known.contains($0.id) }
 			guard !fresh.isEmpty else {
 				isCaughtUp = true
-				return added
+				return insertAbove(gathered)
 			}
-			items.insert(contentsOf: fresh, at: 0)
-			added += fresh.count
+			gathered.insert(contentsOf: fresh, at: 0)
 			// An empty page carries no Link header, so only move on when the
 			// server gave a new cursor.
 			guard let next = page.previous else {
 				newer = nil
 				isCaughtUp = true
-				return added
+				return insertAbove(gathered)
 			}
 			newer = next
 			request = .page(next)
 		}
 		guard startingOverWhenFarBehind else {
 			isCaughtUp = false
-			return added
+			return insertAbove(gathered)
 		}
 		let before = Set(items.map(\.id))
 		try await replaceWithNewest()
