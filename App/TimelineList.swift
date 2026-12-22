@@ -119,6 +119,7 @@ struct TimelineList<Item: TimelineItem, Row: View>: View {
 				footer
 			}
 			.listStyle(.plain)
+			.scrollBarHiddenFromVoiceOver()
 			.background {
 				ShortcutButtons(actions: ShortcutAction.postActions + [.refresh]) { action in
 					if action == .refresh {

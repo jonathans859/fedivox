@@ -95,6 +95,7 @@ struct ThreadView: View {
 		}
 		// Starts at the post rather than scrolling there from the top.
 		.scrollPosition(id: $position, anchor: .top)
+		.scrollBarHiddenFromVoiceOver()
 		.background {
 			ShortcutButtons(actions: ShortcutAction.postActions) { action in
 				// Without VoiceOver, the post at the top of the screen.

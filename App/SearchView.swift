@@ -23,6 +23,7 @@ struct SearchView: View {
 			results
 		}
 		.listStyle(.plain)
+		.scrollBarHiddenFromVoiceOver()
 		.background {
 			// Only on a post, so typing in the search field keeps its keys.
 			ShortcutButtons(actions: ShortcutAction.postActions) { action in

@@ -89,6 +89,7 @@ struct ProfileView: View {
 				postsSection
 			}
 		}
+		.scrollBarHiddenFromVoiceOver()
 		.background {
 			ShortcutButtons(actions: ShortcutAction.postActions) { action in
 				command = PostCommand.next(action, target: focusedPost, after: command)
